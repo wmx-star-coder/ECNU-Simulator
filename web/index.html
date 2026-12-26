@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ECNU生存模拟器 · 普陀校区</title><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><span class="brand"><b>EC</b> ECNU生存模拟器</span><span>普陀校区　/　五日篇</span></header>
+<main>
+<section id="home">
+  <div class="cover">
+    <div class="overline">PUTUO　 •　 CAMPUS DIARY</div>
+    <h1>丽娃河畔，<br>这一周怎么过<span>？</span></h1>
+    <p>一份周五要交的项目，五次改变结局的选择。<br>独自闯关，或和同学在校园里偶遇。</p>
+  </div>
+  <div class="start card">
+    <div class="overline">01　 /　 选择模式</div><h2>填写你的校园名片</h2>
+    <label for="name">游戏昵称</label>
+    <input id="name" placeholder="取个昵称，最多 12 个字" maxlength="12" autocomplete="off">
+    <button data-op="solo">开始单人游戏 <span>→</span></button>
+    <button data-op="create" class="light">创建联机房间 <span>2 — 3 人</span></button>
+    <div class="or">已有房间码</div>
+    <div class="row"><input id="code" placeholder="六位房间码" maxlength="6" inputmode="numeric"><button data-op="join">加入</button></div>
+  </div>
+</section>
+<section id="game" hidden></section>
+<p id="error" role="alert"></p>
+<footer><span>ECNU　/　学生课程作品</span><span>剧情及数值均为虚构</span></footer>
+</main>
+<script src="app.js"></script>
+</body></html>
