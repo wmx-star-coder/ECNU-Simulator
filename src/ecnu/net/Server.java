@@ -70,13 +70,37 @@ public final class Server {
 
     private static final Map<String,String> TYPES = Map.of("/index.html","text/html","/style.css","text/css",
         "/app.js","text/javascript","/river.svg","image/svg+xml");
+
+    /** Extra static assets for 3D scenes and locally vendored libraries. */
+    private static final Map<String,String> ASSET_TYPES = Map.ofEntries(
+        Map.entry(".glb","model/gltf-binary"), Map.entry(".gltf","model/gltf+json"),
+        Map.entry(".png","image/png"), Map.entry(".jpg","image/jpeg"), Map.entry(".jpeg","image/jpeg"),
+        Map.entry(".webp","image/webp"), Map.entry(".svg","image/svg+xml"),
+        Map.entry(".js","text/javascript"), Map.entry(".css","text/css"), Map.entry(".json","application/json"));
+
+    /** Returns the MIME type for /assets/... or /vendor/... paths, or null when the path is not allowed. */
+    static String assetMime(String path) {
+        if (!(path.startsWith("/assets/") || path.startsWith("/vendor/"))) return null;
+        if (path.contains("\\") || path.indexOf('\0') >= 0) return null;
+        for (String segment : path.substring(1).split("/", -1)) {
+            if (segment.isEmpty() || segment.equals(".") || segment.equals("..")) return null;
+        }
+        int dot = path.lastIndexOf('.');
+        if (dot < 0) return null;
+        return ASSET_TYPES.get(path.substring(dot).toLowerCase(Locale.ROOT));
+    }
+
     private void handle(HttpExchange x) throws IOException {
         try (x) {
             String path = x.getRequestURI().getPath();
             if (path.equals("/")) path = "/index.html";
-            if (TYPES.containsKey(path) && x.getRequestMethod().equals("GET")) {
-                try (var in = Server.class.getResourceAsStream("/web"+path)) {
-                    if (in != null) { send(x,200,TYPES.get(path),in.readAllBytes()); return; }
+            if (x.getRequestMethod().equals("GET")) {
+                String mime = TYPES.get(path);
+                if (mime == null) mime = assetMime(path);
+                if (mime != null) {
+                    try (var in = Server.class.getResourceAsStream("/web"+path)) {
+                        if (in != null) { send(x,200,mime,in.readAllBytes()); return; }
+                    }
                 }
             }
             if (!path.equals("/api") || !x.getRequestMethod().equals("POST")) {
