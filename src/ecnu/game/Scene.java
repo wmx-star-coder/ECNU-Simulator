@@ -15,11 +15,16 @@ record Scene(String prompt, String first, Stats a, String second, Stats b,
 
     List<Map<String,String>> choices(int cash) {
         var options = new ArrayList<Map<String,String>>();
-        // 仅第二项允许收费。余额不足时只隐藏末项，第一项的编号和含义不变。
+        // 每个场景恒为两项：第一项免费保底，第二项允许收费。
+        // 余额不足时不再隐藏末项，而是保留并标为不可选，避免场景只剩一个选项。
         String hint = a.signed() + (reward.isEmpty() ? "" : " · 全员主动选此项有加成");
-        if (cash < -b.cash()) hint += " · 另一项需 " + (-b.cash()) + " 元";
         options.add(Map.of("name", first, "hint", hint));
-        if (cash >= -b.cash()) options.add(Map.of("name", second, "hint", b.signed()));
+        if (cash >= -b.cash()) {
+            options.add(Map.of("name", second, "hint", b.signed()));
+        } else {
+            options.add(Map.of("name", second, "hint", b.signed() + " · 零钱不足，需 " + (-b.cash()) + " 元",
+                "locked", "true"));
+        }
         return options;
     }
 }
