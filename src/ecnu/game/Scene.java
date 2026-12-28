@@ -4,14 +4,22 @@ import java.util.*;
 
 record Scene(String prompt, String first, Stats a, String second, Stats b,
              String reward, String outcomeA, String outcomeB) {
+    Scene {
+        if (a.cash() < 0) throw new IllegalArgumentException("第一项须能免费执行");
+        if (first.equals(second)) throw new IllegalArgumentException("选项必须能区分");
+    }
+
     Stats delta(int option) { return option == 0 ? a : b; }
     String label(int option) { return option == 0 ? first : second; }
     String story(int option) { return option == 0 ? outcomeA : outcomeB; }
 
     List<Map<String,String>> choices(int cash) {
         var options = new ArrayList<Map<String,String>>();
-        options.add(Map.of("name",first,"hint",reward.isEmpty() ? "个人选择" : "同地点全员选此项可获合作奖励"));
-        if (cash >= -b.cash()) options.add(Map.of("name",second,"hint",b.cash()<0 ? "花费 "+(-b.cash())+" 元" : "个人选择"));
+        // 仅第二项允许收费。余额不足时只隐藏末项，第一项的编号和含义不变。
+        String hint = a.signed() + (reward.isEmpty() ? "" : " · 全员主动选此项有加成");
+        if (cash < -b.cash()) hint += " · 另一项需 " + (-b.cash()) + " 元";
+        options.add(Map.of("name", first, "hint", hint));
+        if (cash >= -b.cash()) options.add(Map.of("name", second, "hint", b.signed()));
         return options;
     }
 }

@@ -1,6 +1,7 @@
 package ecnu.game;
 
 import java.util.*;
+import java.util.stream.Collectors;
 import static java.util.Map.of;
 
 /** One shared set of rules for solo and multiplayer. Room serializes all calls. */
@@ -8,6 +9,7 @@ public final class Game {
     public enum Stage { LOBBY, PLAN, EVENT, REPORT, END }
     public static final int DAYS = 5;
     private final List<Student> players = new ArrayList<>();
+    private Map<Integer, List<Student>> teams = Map.of();
     private final boolean solo;
     private Stage stage = Stage.LOBBY;
     private int day, turn;
@@ -22,7 +24,8 @@ public final class Game {
         final List<String> diary = new ArrayList<>();
         Stats stats = new Stats(30, 65, 60, 60);
         int pick = -1, place;
-        boolean auto;
+        final EnumSet<Stage> auto = EnumSet.noneOf(Stage.class);
+        Scene scene;  // 仅在 EVENT 使用。组内所有人引用同一张不可变事件卡。
         Student(String name) { this.name = name; }
     }
 
@@ -61,21 +64,18 @@ public final class Game {
         if (stage == Stage.LOBBY || stage == Stage.END || solo) return;
         for (Student p : players) if (p.pick < 0) {
             p.pick = 0;
-            if (stage != Stage.REPORT) p.auto = true;
+            if (stage != Stage.REPORT) p.auto.add(stage);
         }
         advance();
     }
 
     private List<Student> group(Student p) {
-        return players.stream().filter(x -> x.place == p.place).toList();
-    }
-    private Scene scene(Student p) {
-        return Scenes.at(p.place, day, group(p).size() > 1);
+        return teams.get(p.place); // 出题、peers 和结算共用本回合的分组
     }
     private List<Map<String,String>> options(Student p) {
         return switch (stage) {
             case PLAN -> Scenes.plans(day);
-            case EVENT -> scene(p).choices(p.stats.cash());
+            case EVENT -> p.scene.choices(p.stats.cash());
             case REPORT -> List.of(of("name", "进入下一天", "hint", "确认已读"));
             default -> List.of();
         };
@@ -85,33 +85,57 @@ public final class Game {
         switch (stage) {
             case PLAN -> {
                 for (Student p : players) p.place = p.pick;
+                // 所有人选完才分组。题目只在这里确定一次，轮询 view 不会换题。
+                teams = players.stream().collect(Collectors.groupingBy(p -> p.place));
+                teams.forEach((place, team) -> {
+                    Scene card = Scenes.at(place, day, team.size() > 1);
+                    for (Student p : team) p.scene = card;
+                });
                 enter(Stage.EVENT);
             }
             case EVENT -> {
-                // Keep all submitted choices intact until every outcome has been calculated.
+                // pick 与代选记录都参与合作判定，必须在所有人结算后再统一清空。
+                for (Student p : players) settle(p);
                 for (Student p : players) {
-                    List<Student> team = group(p);
-                    boolean together = team.size() > 1;
-                    boolean mutual = together && team.stream().allMatch(x -> x.pick == 0);
-                    Scene s = scene(p);
-                    Stats old = p.stats;
-                    Stats delta = Scenes.BASE.get(p.place).plus(s.delta(p.pick));
-                    if (mutual) delta = delta.plus(Scenes.BONUS.get(p.place));
-                    p.stats = old.plus(delta).bounded();
-                    String others = String.join("、", team.stream().filter(x -> x != p)
-                        .map(x -> x.name + "选了「" + s.label(x.pick) + "」").toList());
-                    String log = "周" + "一二三四五".charAt(day-1) + " · " + Scenes.PLACES.get(p.place)
-                        + "｜" + s.label(p.pick) + "。" + (together ? others + "。" : "")
-                        + (mutual ? s.reward() : together ? "各自行动，按个人选择结算。" : s.story(p.pick))
-                        + " " + p.stats.diff(old) + (p.auto ? "（含超时代选）" : "");
-                    p.diary.add(log);
-                    p.auto = false;
+                    p.auto.clear();
+                    p.scene = null;
                 }
+                teams = Map.of();
                 enter(day == DAYS ? Stage.END : Stage.REPORT);
             }
             case REPORT -> { day++; enter(Stage.PLAN); }
             default -> throw new IllegalStateException();
         }
+    }
+
+    private void settle(Student p) {
+        List<Student> team = group(p);
+        Scene s = p.scene;
+        boolean together = team.size() > 1;
+        boolean mutual = together && team.stream()
+            .allMatch(x -> x.pick == 0 && !x.auto.contains(Stage.EVENT));
+
+        Stats before = p.stats;
+        Stats delta = Scenes.BASE.get(p.place).plus(s.delta(p.pick));
+        if (mutual) delta = delta.plus(Scenes.BONUS.get(p.place));
+        p.stats = before.plus(delta).bounded();
+
+        String outcome;
+        if (!together) outcome = s.story(p.pick);
+        else if (mutual) outcome = s.reward() + " 合作加成 " + Scenes.BONUS.get(p.place).signed() + "。";
+        else outcome = "未全员主动合作，各自结算。";
+
+        StringJoiner actions = new StringJoiner("、", "", "。");
+        actions.add(action("我", p));
+        for (Student other : team) if (other != p) actions.add(action(other.name, other));
+        String route = p.auto.contains(Stage.PLAN) ? "（地点超时代选）" : "";
+        p.diary.add("周" + "一二三四五".charAt(day - 1) + " · " + Scenes.PLACES.get(p.place)
+            + route + "｜" + actions + outcome + " 今日合计 " + p.stats.diff(before));
+    }
+
+    private static String action(String name, Student p) {
+        String verb = p.auto.contains(Stage.EVENT) ? "超时代选" : "选了";
+        return name + verb + "「" + p.scene.label(p.pick) + "」";
     }
 
     /** Return only what this player may see. Pending choices and credentials stay private. */
@@ -132,7 +156,7 @@ public final class Game {
             "ending", stage == Stage.END ? WeekReport.ending(x.stats) : "")).toList());
         if (stage == Stage.PLAN) out.put("prompt", Scenes.DAYS.get(day-1));
         if (stage == Stage.EVENT) {
-            out.put("prompt", scene(p).prompt());
+            out.put("prompt", p.scene.prompt());
             out.put("place", Scenes.PLACES.get(p.place));
             out.put("peers", group(p).stream().filter(x -> x != p).map(x -> x.name).toList());
         }

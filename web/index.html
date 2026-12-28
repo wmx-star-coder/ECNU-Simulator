@@ -1,31 +1,70 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ECNU生存模拟器 · 普陀校区</title><link rel="stylesheet" href="style.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ECNU 生存模拟器 · 普陀校区五日篇</title>
+<link rel="icon" type="image/svg+xml" href="/river.svg">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header><span class="brand"><b>EC</b> ECNU生存模拟器</span><span>普陀校区　/　五日篇</span></header>
+<header><strong><b>华师</b> ECNU 生存模拟器</strong><span>普陀校区　/　五日篇</span></header>
 <main>
 <section id="home">
-  <div class="cover">
-    <div class="overline">PUTUO　 •　 CAMPUS DIARY</div>
-    <h1>丽娃河畔，<br>这一周怎么过<span>？</span></h1>
-    <p>一份周五要交的项目，五次改变结局的选择。<br>独自闯关，或和同学在校园里偶遇。</p>
+  <div class="duck" aria-hidden="true"></div>
+  <div class="menu">
+    <small>ECNU 生存模拟器　·　普陀校区</small>
+    <h1>丽娃河畔<br>的五天</h1>
+    <nav aria-label="游戏模式">
+      <button data-mode="solo">单人游戏</button>
+      <button data-mode="create">创建房间</button>
+      <button data-mode="join">加入房间</button>
+    </nav>
   </div>
-  <div class="start card">
-    <div class="overline">01　 /　 选择模式</div><h2>填写你的校园名片</h2>
-    <label for="name">游戏昵称</label>
-    <input id="name" placeholder="取个昵称，最多 12 个字" maxlength="12" autocomplete="off">
-    <button data-op="solo">开始单人游戏 <span>→</span></button>
-    <button data-op="create" class="light">创建联机房间 <span>2 — 3 人</span></button>
-    <div class="or">已有房间码</div>
-    <div class="row"><input id="code" placeholder="六位房间码" maxlength="6" inputmode="numeric"><button data-op="join">加入</button></div>
-  </div>
+  <dialog id="start">
+    <form>
+      <h2 id="modeTitle"></h2>
+      <label for="name">昵称</label>
+      <input id="name" placeholder="最多 12 个字" maxlength="12" autocomplete="off" required>
+      <div id="joinFields">
+        <label for="code">房间码</label>
+        <input id="code" placeholder="六位房间码" pattern="[0-9]{6}" maxlength="6" inputmode="numeric">
+      </div>
+      <p id="modeError" role="alert"></p>
+      <div class="row"><button type="button" id="cancel" class="light">返回</button><button id="enter">确定</button></div>
+    </form>
+  </dialog>
 </section>
-<section id="game" hidden></section>
+<section id="game" hidden>
+  <section id="bar">
+    <div><small id="room"></small><ul id="team"></ul></div>
+    <div id="stats"></div>
+    <button class="link" data-op="exit">返回首页</button>
+  </section>
+  <article>
+    <div class="row"><small id="phase"></small><div id="week" aria-hidden="true"></div><strong id="clock" role="timer"></strong></div>
+    <div id="landscape" hidden>
+      <div class="painting"></div>
+      <div id="actors" aria-hidden="true"></div>
+      <button id="toggle" hidden>查看 3D</button>
+      <span id="drag" hidden>左右拖动旋转 · 滚轮缩放</span>
+    </div>
+    <h2 id="title" tabindex="-1"></h2>
+    <div id="keepsake" data-place="3"><div class="painting"></div></div>
+    <div id="story"></div>
+    <div id="actions"></div>
+    <p id="waiting" role="status"></p>
+  </article>
+  <details id="journal" hidden>
+    <summary>翻阅我的日记</summary>
+    <div id="entries"></div>
+  </details>
+</section>
 <p id="error" role="alert"></p>
-<footer><span>ECNU　/　学生课程作品</span><span>剧情及数值均为虚构</span></footer>
+<footer>ECNU　/　学生课程作品　 ·　 剧情及数值均为虚构</footer>
 </main>
-<script src="app.js"></script>
-</body></html>
+<script defer src="assets/campus.js"></script>
+<script type="module" src="assets/stage3d.js"></script>
+<script defer src="app.js"></script>
+</body>
+</html>
