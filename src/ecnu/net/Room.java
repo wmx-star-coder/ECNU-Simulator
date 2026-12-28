@@ -1,6 +1,7 @@
 package ecnu.net;
 
 import ecnu.game.Game;
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
@@ -14,6 +15,7 @@ final class Room {
     private final LongSupplier clock;
     private long deadline;
     private long lastSeen;
+    private boolean recorded; // 一局只写一次库，即使之后还有人继续 state
 
     Room(String code, boolean solo, int seconds) {
         this(code, solo, seconds, System::nanoTime);
@@ -60,7 +62,31 @@ final class Room {
             default -> throw new IllegalArgumentException("未知操作");
         }
         if (oldTurn != game.turn()) resetClock();
+        if (game.stage() == Game.Stage.END && !recorded) {
+            recorded = true;
+            Records.get().submit(finishedSnapshot());
+        }
         return read(seat);
+    }
+    /** Copy everything needed for history while still holding the room lock; DB write is queued. */
+    private Records.FinishedGame finishedSnapshot() {
+        int count = new HashSet<>(seats.values()).size();
+        List<Records.Player> people = new ArrayList<>();
+        for (int seat = 0; seat < count; seat++) {
+            var view = game.view(seat);
+            @SuppressWarnings("unchecked")
+            var players = (List<Map<String,Object>>) view.get("players");
+            @SuppressWarnings("unchecked")
+            var stats = (List<Integer>) view.get("stats");
+            @SuppressWarnings("unchecked")
+            var diary = (List<String>) view.get("diary");
+            people.add(new Records.Player(
+                (String) players.get(seat).get("name"),
+                (String) players.get(seat).get("ending"),
+                stats.get(0), stats.get(1), stats.get(2), stats.get(3),
+                List.copyOf(diary)));
+        }
+        return new Records.FinishedGame(code, LocalDateTime.now(), Game.DAYS, people);
     }
     private Map<String,Object> read(int seat) {
         lastSeen = clock.getAsLong();

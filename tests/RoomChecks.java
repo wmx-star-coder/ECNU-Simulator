@@ -46,6 +46,7 @@ public final class RoomChecks {
     static List<String> diary(Map<String,Object> v) { return (List<String>) v.get("diary"); }
 
     public static void main(String[] args) throws Exception {
+        Records.resetForTests("jdbc:h2:mem:roomchecks;DB_CLOSE_DELAY=-1");
         lobbyAndSoloHaveNoCountdown();
         multiplayerCountdownAndSingleStepTimeout();
         timeoutAutoPickMarksOnlyNonSubmitters();
@@ -59,7 +60,8 @@ public final class RoomChecks {
         snapshotKeepsTokensAndPendingChoicesPrivate();
         expiryUsesLastSeen();
         assetPathWhitelist();
-        System.out.println("PASS: RoomChecks (clock, timeout, concurrency, validation, isolation, privacy)");
+        finishedGamesArePersisted();
+        System.out.println("PASS: RoomChecks (clock, timeout, concurrency, validation, isolation, privacy, records)");
     }
 
     // 1. Lobby and solo never run a countdown, regardless of how far the clock moves.
@@ -347,6 +349,55 @@ public final class RoomChecks {
         check(Server.assetMime("/assets/noext") == null, "无扩展名必须拒绝");
         check(Server.assetMime("/assets/") == null, "目录必须拒绝");
         check(Server.assetMime("/index.html") == null, "白名单前缀之外的路径不走此分支");
+    }
+
+    // 13. A finished game is stored once (two tables, one transaction), readable via Records.recent.
+    static void finishedGamesArePersisted() {
+        Records.resetForTests("jdbc:h2:mem:records-test;DB_CLOSE_DELAY=-1");
+        Records db = Records.get();
+        FakeClock c = new FakeClock(TimeUnit.SECONDS.toNanos(100));
+        Room room = new Room("778899", false, 60, c);
+        List<String> t = join(room, "甲", "乙");
+        String a = t.get(0), b = t.get(1);
+        room.call(a, "start", -1, -1);
+        for (int day = 1; day <= 5; day++) {
+            int planTurn = turn(room.call(a, "state", -1, -1));
+            room.call(a, "choose", planTurn, 1);
+            room.call(b, "choose", planTurn, 1);
+            int eventTurn = turn(room.call(a, "state", -1, -1));
+            room.call(a, "choose", eventTurn, 0);
+            Map<String,Object> settled = room.call(b, "choose", eventTurn, 0);
+            if (day < 5) {
+                check("REPORT".equals(stage(settled)), "第 " + day + " 天结算后应进入 REPORT");
+                int reportTurn = turn(room.call(a, "state", -1, -1));
+                room.call(a, "choose", reportTurn, 0);
+                Map<String,Object> next = room.call(b, "choose", reportTurn, 0);
+                check("PLAN".equals(stage(next)), "REPORT 后应进入次日 PLAN");
+            } else {
+                check("END".equals(stage(settled)), "第 5 天结算后应进入 END");
+            }
+        }
+        db.flush();
+        List<Map<String,Object>> games = db.recent(5);
+        check(games.size() == 1, "一局结束应写 1 条战绩，实际 " + games.size());
+        Map<String,Object> game = games.get(0);
+        check("778899".equals(game.get("room")), "应保存房间号");
+        check(Integer.valueOf(5).equals(game.get("days")), "应保存天数");
+        @SuppressWarnings("unchecked")
+        List<Map<String,Object>> people = (List<Map<String,Object>>) game.get("players");
+        check(people.size() == 2, "应保存两名玩家，实际 " + people.size());
+        check("甲".equals(people.get(0).get("name")) && "乙".equals(people.get(1).get("name")), "按座位顺序保存昵称");
+        check(!String.valueOf(people.get(0).get("ending")).isEmpty(), "应保存结局称号");
+        check(((List<?>) people.get(0).get("stats")).size() == 4, "应保存四项属性");
+        String journal = String.valueOf(people.get(0).get("journal"));
+        check(journal.split("\n").length == 5, "日记应保存 5 天，实际 " + journal.split("\n").length);
+        check(journal.contains("河西食堂"), "日记应包含地点");
+
+        // Later polls must not add duplicate rows.
+        room.call(a, "state", -1, -1);
+        room.call(b, "state", -1, -1);
+        db.flush();
+        check(db.recent(5).size() == 1, "结束后的 state 轮询不应重复写库");
     }
 
     /** Runs one choose per token behind a latch; returns how many were accepted. */

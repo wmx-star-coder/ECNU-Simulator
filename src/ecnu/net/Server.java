@@ -20,6 +20,7 @@ public final class Server {
         int port = Integer.getInteger("port",8080);
         int timeout = Math.max(2, Integer.getInteger("seconds",60));
         var app = new Server(timeout);
+        Records.get(); // 启动时打开/初始化数据库，失败也不影响开局
         var http = HttpServer.create(new InetSocketAddress(lan?"0.0.0.0":"127.0.0.1",port),32);
         http.createContext("/",app::handle);
         http.setExecutor(Executors.newFixedThreadPool(8));
@@ -55,6 +56,7 @@ public final class Server {
     private Map<String,Object> api(Map<String,String> p) {
         String op = p.getOrDefault("op","");
         if (op.equals("solo") || op.equals("create")) return create(name(p),op.equals("solo"));
+        if (op.equals("history")) return Map.of("games", Records.get().recent(10));
         Room room = rooms.get(p.getOrDefault("room",""));
         if (room == null || room.expired(System.nanoTime())) throw new IllegalArgumentException("找不到房间，可能已过期");
         if (op.equals("join")) return room.join(name(p));
