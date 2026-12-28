@@ -42,24 +42,31 @@ public final class Server {
             throw new IllegalArgumentException("昵称请用 1 至 12 个汉字、字母、数字、短横线或下划线");
         return s;
     }
-    private synchronized Map<String,Object> create(String name, boolean solo) {
+    /** Gender is optional and only selects an avatar: M, F, or empty for older clients. */
+    private static String gender(Map<String,String> params) {
+        String g = params.getOrDefault("gender","");
+        if (!g.isEmpty() && !g.equals("M") && !g.equals("F"))
+            throw new IllegalArgumentException("性别只能是 M 或 F");
+        return g;
+    }
+    private synchronized Map<String,Object> create(String name, boolean solo, String gender) {
         long now = System.nanoTime();
         rooms.entrySet().removeIf(e -> e.getValue().expired(now));
         if (rooms.size() >= 256) throw new IllegalArgumentException("房间数量已达上限");
         String code;
         do { code = Integer.toString(100000+random.nextInt(900000)); } while (rooms.containsKey(code));
         Room room = new Room(code,solo,seconds);
-        var view = room.join(name);
+        var view = room.join(name, gender);
         rooms.put(code,room);
         return view;
     }
     private Map<String,Object> api(Map<String,String> p) {
         String op = p.getOrDefault("op","");
-        if (op.equals("solo") || op.equals("create")) return create(name(p),op.equals("solo"));
+        if (op.equals("solo") || op.equals("create")) return create(name(p),op.equals("solo"),gender(p));
         if (op.equals("history")) return Map.of("games", Records.get().recent(10));
         Room room = rooms.get(p.getOrDefault("room",""));
         if (room == null || room.expired(System.nanoTime())) throw new IllegalArgumentException("找不到房间，可能已过期");
-        if (op.equals("join")) return room.join(name(p));
+        if (op.equals("join")) return room.join(name(p),gender(p));
         int turn = -1, option = -1;
         if (op.equals("choose")) {
             try {

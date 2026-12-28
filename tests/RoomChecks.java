@@ -61,7 +61,8 @@ public final class RoomChecks {
         expiryUsesLastSeen();
         assetPathWhitelist();
         finishedGamesArePersisted();
-        System.out.println("PASS: RoomChecks (clock, timeout, concurrency, validation, isolation, privacy, records)");
+        genderOnlySelectsAvatar();
+        System.out.println("PASS: RoomChecks (clock, timeout, concurrency, validation, isolation, privacy, records, gender)");
     }
 
     // 1. Lobby and solo never run a countdown, regardless of how far the clock moves.
@@ -398,6 +399,52 @@ public final class RoomChecks {
         room.call(b, "state", -1, -1);
         db.flush();
         check(db.recent(5).size() == 1, "结束后的 state 轮询不应重复写库");
+    }
+
+    /** Gender appears in snapshots and never affects stats, wording or the rules. */
+    static void genderOnlySelectsAvatar() {
+        Room r = new Room("667788", false, 60, new FakeClock(1_000_000_000L));
+        String a = (String) r.join("甲", "F").get("token");
+        String b = (String) r.join("乙", "M").get("token");
+        // Older callers omit the field entirely.
+        Room legacy = new Room("667799", false, 60, new FakeClock(1_000_000_000L));
+        String c = (String) legacy.join("丙").get("token");
+        @SuppressWarnings("unchecked")
+        List<Map<String,Object>> legacyPlayers = (List<Map<String,Object>>) legacy.call(c,"state",-1,-1).get("players");
+        check("".equals(legacyPlayers.get(0).get("gender")), "旧客户端缺省应为空串而非 null");
+
+        Map<String,Object> lobby = r.call(a,"start",-1,-1);
+        @SuppressWarnings("unchecked")
+        List<Map<String,Object>> players = (List<Map<String,Object>>) lobby.get("players");
+        check("F".equals(players.get(0).get("gender")) && "M".equals(players.get(1).get("gender")),
+            "players 应按座位返回 gender");
+
+        // Same place and same choices as an all-default reference room: only gender differs.
+        Room ref = new Room("667790", false, 60, new FakeClock(1_000_000_000L));
+        String x = (String) ref.join("甲").get("token");
+        String y = (String) ref.join("乙").get("token");
+        ref.call(x,"start",-1,-1);
+        int t = turn(r.call(a,"state",-1,-1));
+        r.call(b,"choose",t,1);
+        Map<String,Object> ev = r.call(a,"choose",t,1);
+        int tr = turn(ref.call(x,"state",-1,-1));
+        ref.call(y,"choose",tr,1);
+        Map<String,Object> refEv = ref.call(x,"choose",tr,1);
+        check("EVENT".equals(ev.get("stage")), "两人选同地点应进入 EVENT");
+        @SuppressWarnings("unchecked")
+        List<String> pg = (List<String>) ev.get("peerGenders");
+        @SuppressWarnings("unchecked")
+        List<String> peers = (List<String>) ev.get("peers");
+        check(pg != null && pg.equals(List.of("M")) && peers.equals(List.of("乙")),
+            "peerGenders 应与 peers 同序，实际 " + pg);
+        int t2 = turn(ev);
+        r.call(b,"choose",t2,0);
+        Map<String,Object> settled = r.call(a,"choose",t2,0);
+        int t3 = turn(refEv);
+        ref.call(y,"choose",t3,0);
+        Map<String,Object> refSettled = ref.call(x,"choose",t3,0);
+        check(stats(settled).equals(stats(refSettled)), "性别不得影响属性结算");
+        check(diary(settled).equals(diary(refSettled)), "性别不得影响日记文案");
     }
 
     /** Runs one choose per token behind a latch; returns how many were accepted. */

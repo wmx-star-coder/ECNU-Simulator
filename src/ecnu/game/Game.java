@@ -21,19 +21,21 @@ public final class Game {
 
     private static final class Student {
         final String name;
+        final String gender;   // "M" / "F" / "" (older clients), appearance only
         final List<String> diary = new ArrayList<>();
         Stats stats = new Stats(30, 65, 60, 60);
         int pick = -1, place;
         final EnumSet<Stage> auto = EnumSet.noneOf(Stage.class);
         Scene scene;  // 仅在 EVENT 使用。组内所有人引用同一张不可变事件卡。
-        Student(String name) { this.name = name; }
+        Student(String name, String gender) { this.name = name; this.gender = gender; }
     }
 
-    public int add(String name) {
+    public int add(String name) { return add(name, ""); }
+    public int add(String name, String gender) {
         if (stage != Stage.LOBBY) throw new IllegalArgumentException("这局已经开始");
         if (players.size() >= (solo ? 1 : 3)) throw new IllegalArgumentException("房间已满");
         if (players.stream().anyMatch(p -> p.name.equals(name))) throw new IllegalArgumentException("昵称重复了");
-        players.add(new Student(name));
+        players.add(new Student(name, gender == null ? "" : gender));
         return players.size() - 1;
     }
 
@@ -152,13 +154,15 @@ public final class Game {
         out.put("submitted", p.pick >= 0);
         out.put("options", options(p));
         out.put("diary", List.copyOf(p.diary));
-        out.put("players", players.stream().map(x -> of("name", x.name, "ready", x.pick >= 0,
-            "ending", stage == Stage.END ? WeekReport.ending(x.stats) : "")).toList());
+        out.put("players", players.stream().map(x -> of("name", x.name, "gender", x.gender,
+            "ready", x.pick >= 0, "ending", stage == Stage.END ? WeekReport.ending(x.stats) : "")).toList());
         if (stage == Stage.PLAN) out.put("prompt", Scenes.DAYS.get(day-1));
         if (stage == Stage.EVENT) {
             out.put("prompt", p.scene.prompt());
             out.put("place", Scenes.PLACES.get(p.place));
             out.put("peers", group(p).stream().filter(x -> x != p).map(x -> x.name).toList());
+            // Optional companion field: same order as peers, for avatar selection only.
+            out.put("peerGenders", group(p).stream().filter(x -> x != p).map(x -> x.gender).toList());
         }
         return out;
     }

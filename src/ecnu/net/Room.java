@@ -32,8 +32,9 @@ final class Room {
     synchronized boolean expired(long now) {
         return now - lastSeen > TimeUnit.HOURS.toNanos(2);
     }
-    synchronized Map<String,Object> join(String name) {
-        int seat = game.add(name);
+    synchronized Map<String,Object> join(String name) { return join(name, ""); }
+    synchronized Map<String,Object> join(String name, String gender) {
+        int seat = game.add(name, gender);
         String token = UUID.randomUUID().toString();
         seats.put(token,seat);
         if (game.solo()) game.start(seat);
