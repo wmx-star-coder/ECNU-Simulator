@@ -3,7 +3,9 @@ const host = document.getElementById('landscape');
 const toggle = document.getElementById('toggle');
 const hint = document.getElementById('drag');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-let enabled = !reduced.matches;
+// ?mode=2d forces the illustration view (checklists, recording, weak machines); the toggle is then hidden.
+const forced2d = new URLSearchParams(location.search).get('mode') === '2d';
+let enabled = !reduced.matches && !forced2d;
 let scene, visitors = 0, failed = false;
 
 function fallback() {
@@ -14,7 +16,7 @@ function fallback() {
 
 async function display() {
   scene?.stop();
-  toggle.hidden = !visitors || failed;
+  toggle.hidden = !visitors || failed || forced2d;
   hint.hidden = true;
   if (toggle.hidden) return;
   toggle.textContent = enabled ? '切换 2D' : '查看 3D';
