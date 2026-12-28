@@ -194,7 +194,22 @@ summary { cursor:pointer; font-weight:700 }
 .meter i { display:block; height:100%; background:#407db3; transform-origin:left }
 #stats div:nth-child(2) i { background:#288160 }
 #stats div:nth-child(3) i { background:#d46549 }
-.effect { display:inline-block; white-space:nowrap }
+.effect { display:inline-block; white-space:nowrap; margin-right:.35em }
+.hint-line { display:block; overflow-wrap:anywhere }
+.hint-line + .hint-line { margin-top:4px }
+[data-stage="EVENT"] .caption { width:100%; line-height:1.45 }
+[data-stage="EVENT"] .hint-line + .hint-line {
+  padding-top:6px;
+  border-top:1px dashed currentColor;
+  font-weight:650;
+}
+.availability { margin-top:14px; font-weight:650; color:#834022 }
+.availability + .choices { margin-top:6px }
+@media(max-width:560px) {
+  [data-stage="EVENT"] .choices { grid-template-columns:minmax(0,1fr); gap:12px }
+  [data-stage="EVENT"] .caption small { font-size:14px }
+  #landscape { height:clamp(180px,30svh,245px) }
+}
 .effect em { margin-left:2px; font-size:inherit }
 .choices button:is(:hover,:focus-visible,.picked) em { color:#104b44 }
 .choices button:is(:hover,:focus-visible,.picked) em.loss { color:#842920 }

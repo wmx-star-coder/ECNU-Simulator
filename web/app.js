@@ -144,9 +144,16 @@ function renderStory(s) {
 }
 
 // Leave wording and values to the server. Keep signed changes on one line.
-function hintText(hint) {
+function formatEffects(hint) {
   return esc(hint).replace(/(学业|精力|心情|零钱|现金)([+−-]\d+)/g,
     (_,label,amount)=>`<span class="effect">${label}<em class="${amount.startsWith('+')?'':'loss'}">${amount}</em></span>`);
+}
+
+function hintText(hint) {
+  // Preserve server wording, including unfamiliar future conditions.
+  return hint.split(' · ').map(part =>
+    `<span class="hint-line">${formatEffects(part)}</span>`
+  ).join('');
 }
 
 function renderActions(s) {
@@ -158,11 +165,17 @@ function renderActions(s) {
   }
   if (s.submitted) return '';
   const plan = s.stage === 'PLAN';
+  const event = s.stage === 'EVENT';
+  const availability = event && s.options.length === 1
+    ? `<p class="availability">当前可选 1 项，零钱 ${s.stats[3]} 元</p>` : '';
   const buttons = s.options.map((x,i) => `<button class="light" data-place="${i}" data-op="choose" data-index="${i}">
     ${plan ? '<span class="photo"><span class="painting"></span></span>' : ''}
     <span class="caption">${esc(x.name)}<small>${hintText(x.hint)}</small></span></button>`).join('');
-  return `<div class="choices">${buttons}</div>` +
-    (s.solo ? '' : '<p class="tip">倒计时结束时，系统将为未提交的同学选择第一项。</p>');
+  const timeout = event && s.peers?.length
+    ? '超时将代选第一项。代选不计入主动合作。'
+    : '倒计时结束时，系统将为未提交的同学选择第一项。';
+  return `${availability}<div class="choices">${buttons}</div>` +
+    (s.solo ? '' : `<p class="tip">${timeout}</p>`);
 }
 
 function render(s) {
