@@ -26,6 +26,11 @@
       <h2 id="modeTitle"></h2>
       <label for="name">昵称</label>
       <input id="name" placeholder="最多 12 个字" maxlength="12" autocomplete="off" required>
+      <fieldset id="genderField">
+        <legend>形象</legend>
+        <label><input type="radio" name="gender" value="M" checked> 男</label>
+        <label><input type="radio" name="gender" value="F"> 女</label>
+      </fieldset>
       <div id="joinFields">
         <label for="code">房间码</label>
         <input id="code" placeholder="六位房间码" pattern="[0-9]{6}" maxlength="6" inputmode="numeric">
@@ -61,7 +66,7 @@
   </details>
 </section>
 <p id="error" role="alert"></p>
-<footer>ECNU　/　学生课程作品　 ·　 剧情及数值均为虚构</footer>
+<footer>ECNU　/　学生课程作品　 ·　 校园地标与规则据公开资料，情节与数值均为虚构</footer>
 </main>
 <script defer src="assets/campus.js"></script>
 <script type="module" src="assets/stage3d.js"></script>

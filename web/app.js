@@ -134,11 +134,14 @@ function renderStory(s) {
   $('landscape').dataset.place = place;
   $('actors').replaceChildren();
   if (place >= 0 && place < 3) {
-    for (const name of [s.players[s.me].name,...peers]) {
+    const genders = [s.players[s.me].gender,...(s.peerGenders || [])];
+    const names = [s.players[s.me].name,...peers];
+    names.forEach((name,i) => {
       const actor = document.createElement('span');
       actor.title = name;
+      actor.dataset.gender = genders[i] || 'M';
       $('actors').append(actor);
-    }
+    });
   }
   window.campusStage?.show(s);
 }
@@ -238,7 +241,8 @@ start.querySelector('form').onsubmit = async event => {
   event.preventDefault();
   if (busy) return;
   $('enter').disabled = $('cancel').disabled = true;
-  await call(start.dataset.mode,{name:$('name').value.trim(),room:$('code').value.trim()});
+  const gender = start.querySelector('input[name="gender"]:checked')?.value || 'M';
+  await call(start.dataset.mode,{name:$('name').value.trim(),room:$('code').value.trim(),gender});
   $('enter').disabled = $('cancel').disabled = false;
 };
 

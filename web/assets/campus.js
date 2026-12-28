@@ -347,7 +347,20 @@
     '   www www   ',
     '   hhh hhh   '
   ];
-  function sprite(shirt,hair) {
+  // Female variant: hair falls past the shoulders and the legs become a skirt.
+  const female = student.map((row,y)=>{
+    const a=[...row];
+    if(y>=4 && y<=10) {
+      for(const x of [0,12]) if(a[x]===' ') a[x]='b';
+      for(const x of [1,11]) if(a[x]===' ') a[x]='h';
+    }
+    if(y>=15 && y<=17) {
+      for(let x=3;x<=9;x++) if(a[x]==='n'||a[x]===' ') a[x]='c';
+      if(y===17) { a[2]='c'; a[10]='c'; }
+    }
+    return a.join('');
+  });
+  function sprite(shirt,hair,rows) {
     const sheet=document.createElement('canvas');
     sheet.width=64;
     sheet.height=20;
@@ -355,7 +368,7 @@
     const colors={h:'#202539',b:hair,d:'#925446',s:'#ffcb92',e:'#27354a',
       p:'#e78a68',m:'#b55d51',t:'#6a423c',w:cream,c:shirt,n:'#39476b'};
     for(let frame=0;frame<4;frame++) {
-      student.forEach((row,y)=>{
+      rows.forEach((row,y)=>{
         [...row].forEach((key,x)=>{
           if(key===' ') return;
           const stride=frame===0 || frame===2;
@@ -367,7 +380,8 @@
     }
     return 'url('+sheet.toDataURL()+')';
   }
-  style.setProperty('--red-student',sprite('#e65237','#452c36'));
-  style.setProperty('--blue-student',sprite('#407db3','#302a40'));
-  style.setProperty('--green-student',sprite('#259480','#773e36'));
+  for(const [name,shirt,hair] of [['red','#e65237','#452c36'],['blue','#407db3','#302a40'],['green','#259480','#773e36']]) {
+    style.setProperty('--'+name+'-student',sprite(shirt,hair,student));
+    style.setProperty('--'+name+'-student-f',sprite(shirt,hair,female));
+  }
 })();

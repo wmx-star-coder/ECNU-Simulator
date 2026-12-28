@@ -6,7 +6,7 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 // ?mode=2d forces the illustration view (checklists, recording, weak machines); the toggle is then hidden.
 const forced2d = new URLSearchParams(location.search).get('mode') === '2d';
 let enabled = !reduced.matches && !forced2d;
-let scene, visitors = 0, failed = false;
+let scene, visitors = 0, genders = [], failed = false;
 
 function fallback() {
   failed = true;
@@ -25,7 +25,7 @@ async function display() {
     const {buildRiver} = await import('./river.js');
     if (!visitors || !enabled || failed) return;
     scene ??= buildRiver(host, fallback);
-    scene.start(visitors, reduced.matches);
+    scene.start(genders, reduced.matches);
     hint.hidden = false;
   } catch (error) {
     console.warn('3D 场景不可用，显示校园插画', error);
@@ -40,8 +40,10 @@ toggle.onclick = () => {
 
 window.campusStage = {
   show(snapshot) {
-    visitors = snapshot.stage === 'EVENT' && snapshot.place === '丽娃河畔'
-      ? 1 + snapshot.peers.length : 0;
+    const river = snapshot.stage === 'EVENT' && snapshot.place === '丽娃河畔';
+    genders = river ? [snapshot.players[snapshot.me].gender || 'M', ...(snapshot.peerGenders || [])]
+                    : [];
+    visitors = genders.length;
     display();
   }
 };

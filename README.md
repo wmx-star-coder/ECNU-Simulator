@@ -1,6 +1,6 @@
 # ECNU生存模拟器 · 普陀校区五日篇
 
-三人协作版 v0.2。课堂练习，剧情和数值均为原创虚构，插画为校园意象。JDK 17+，前端随 JAR 一起提供，不需要安装 Node 或独立数据库。唯一第三方库是内嵌 H2 2.3.232（已打进 JAR），前端 3D 用本地 vendored three.js r160（MIT，`web/vendor/`），均可离线运行。
+三人协作版 v0.3。课堂练习：校园地标与生活规则取自华东师大公开资料（逸夫楼座位预约、河西食堂、菜鸟驿站、丽娃河/丽虹桥等），情节和数值均为虚构，插画为校园意象。JDK 17+，前端随 JAR 一起提供，不需要安装 Node 或独立数据库。唯一第三方库是内嵌 H2 2.3.232（已打进 JAR），前端 3D 用本地 vendored three.js r160（MIT，`web/vendor/`），均可离线运行。
 
 ## 先玩一局
 
@@ -11,7 +11,8 @@
 - 三台电脑联机时，只在一台主机运行 `java -jar build/ECNU.jar --lan`。三台连入同一可信的局域网，另两台打开主机打印的同网段 IPv4 地址和端口，再输入房间码。学生用昵称即可。该模式监听全部 IPv4 网卡，使用明文 HTTP，仅用于可信小范围演示，不要做公网端口映射。
 - 校园网络可能隔离设备。优先测试自建的、允许设备互访的热点，必要时仅允许 Java 在专用网络通信。保底方案是一台主机开三个独立浏览器会话。房间码只在同一主机有效。
 - 默认每阶段 60 秒。演示超时代选可用 `java -Dseconds=10 -jar build/ECNU.jar`。计时从阶段切换起算，在下一次有效请求到来时检查。每个联机网页约一秒读取一次。单机无倒计时。
-- 3D 只做在「丽娃河畔」关卡：进 EVENT 时动态加载 three.js 画河畔场景，可点「切换 2D」，也可用 `http://127.0.0.1:8080/?mode=2d` 全程强制 2D。WebGL 不可用、上下文丢失、资源加载失败都会自动退回 2D 插画，不影响操作。
+- 开局弹窗可先选「形象」（男/女），2D 像素精灵与 3D 学生造型都会随之改变，同游的队友也按各自选择显示；性别只影响外观，不改数值、剧情与结局。
+- 3D 只做在「丽娃河畔」关卡：程序化生成白色丽虹桥、镜面深绿河水、石砌驳岸、水杉与垂柳、红砖坡顶楼和荷叶，不用外部模型；进 EVENT 时动态加载 three.js，可点「切换 2D」，也可用 `http://127.0.0.1:8080/?mode=2d` 全程强制 2D。WebGL 不可用、上下文丢失、资源加载失败都会自动退回 2D 插画，不影响操作。
 - 每局结束后战绩与周记写入内嵌 H2（`data/ecnu.mv.db`，已 gitignore），`POST /api` 传 `op=history` 可查最近 10 局，见 `docs/接口.md`。
 
 ## 修改代码后重新打包
@@ -31,15 +32,15 @@ sh tools/build.sh
 java -jar build/ECNU.jar
 ```
 
-脚本依次：编译源码 → 把 `lib/h2.jar` 解包进 JAR → 打包 `web/` → 运行 `tests/Checks.java`（三人各跑 64 局，共 192 局基线）与 `tests/RoomChecks.java`（并发、超时、校验、静态白名单、数据库落盘）；`GameChecks`、`ReportChecks` 存在就一起跑，不存在则打印 Skipped。任何一步失败构建即失败。改网页也需要重新打包并重启。
+脚本依次：编译源码 → 把 `lib/h2.jar` 解包进 JAR → 打包 `web/` → 运行 `tests/Checks.java`（三人各跑 64 局，共 192 局基线）与 `tests/RoomChecks.java`（并发、超时、校验、静态白名单、数据库落盘、性别字段）；`GameChecks`、`ReportChecks` 存在就一起跑，不存在则打印 Skipped。任何一步失败构建即失败。改网页也需要重新打包并重启。
 
 ## 目录
 
-- `src/ecnu/game/`：规则与剧情（`Game`、`Scenes` 40 张按天×地点事件卡、`WeekReport` 6 种结局、`Stats`）
+- `src/ecnu/game/`：规则与剧情（`Game`、`Scenes` 40 张按天×地点事件卡、`WeekReport` 6 种结局、`Stats`）；事件文案按周一到周五的校园节奏组织，取材自校方公开资料
 - `src/ecnu/net/`：`Server`（HTTP 与静态资源白名单）、`Room`（串行锁与阶段计时）、`Records`（H2 写入与查询）、`Json`
 - `web/`：`index.html`、`style.css`、`app.js`，`assets/` 像素插画与 `stage3d.js`，`vendor/` three.js
 - `tests/`：`Checks.java`（基线）、`RoomChecks.java`（联机与持久化）
-- `docs/`：`接口.md`、`联调记录.md`、`数据库设计.md`、`协作手册.md`
+- `docs/`：`接口.md`（含 gender/peerGenders 约定）、`联调记录.md`、`数据库设计.md`、`协作手册.md`
 - `tools/`：`build.cmd`、`build.sh`；`lib/h2.jar` 为唯一第三方依赖
 
 ## 开工顺序

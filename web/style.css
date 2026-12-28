@@ -62,6 +62,10 @@ dialog { width:min(370px,90%); padding:28px }
 dialog::backdrop { background:#142c408a }
 label { display:block; margin:14px 0 5px; font-weight:700 }
 input { padding:10px; width:100%; background:#fffefa; box-shadow:inset 0 3px #e8cea2 }
+#genderField { display:flex; gap:26px; margin:14px 0 0; padding:10px 12px; border:2px solid var(--ink); background:#fff6dd }
+#genderField legend { padding:0 6px; font-weight:700; font-size:14px }
+#genderField label { display:flex; align-items:center; gap:6px; margin:0; font-weight:600; cursor:pointer }
+#genderField input { width:auto; padding:0; margin:0; accent-color:var(--brick); box-shadow:none }
 dialog .row { margin-top:22px }
 dialog button { flex:1 }
 #modeError,#clock,em.loss { color:var(--brick) }
@@ -231,11 +235,14 @@ summary { cursor:pointer; font-weight:700 }
 }
 #actors span:nth-child(2) { background-image:var(--blue-student) }
 #actors span:nth-child(3) { background-image:var(--green-student) }
+#actors span[data-gender="F"] { background-image:var(--red-student-f) }
+#actors span:nth-child(2)[data-gender="F"] { background-image:var(--blue-student-f) }
+#actors span:nth-child(3)[data-gender="F"] { background-image:var(--green-student-f) }
 @media (prefers-reduced-motion:no-preference) {
-  #actors span { animation:arrive .68s steps(8) both, stride .34s steps(1) 2, blink 4.4s steps(1) .7s infinite }
+  #actors span { animation:arrive .52s steps(6) both, stride .4s steps(1) 2, blink 4.4s steps(1) .7s infinite }
   #actors span:nth-child(2) { animation-delay:.1s,.1s,.8s }
   #actors span:nth-child(3) { animation-delay:.2s,.2s,.9s }
-  @keyframes arrive { from { transform:translateX(-80px) } to { transform:translateX(0) } }
+  @keyframes arrive { from { transform:translateX(-18px); opacity:.55 } to { transform:translateX(0); opacity:1 } }
   @keyframes stride { 0% { background-position:0 0 } 50% { background-position:66.667% 0 } }
   @keyframes blink { 0%,96% { background-position:33.333% 0 } 94% { background-position:100% 0 } }
   #stats em { display:inline-block; animation:gain .4s steps(5) }
