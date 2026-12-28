@@ -49,6 +49,7 @@ public final class RoomChecks {
         lobbyAndSoloHaveNoCountdown();
         multiplayerCountdownAndSingleStepTimeout();
         timeoutAutoPickMarksOnlyNonSubmitters();
+        eventTimeoutDoesNotCountAsCooperation();
         staleTurnIsRejectedAfterTimeout();
         deadlineResetsOnEarlyStageChange();
         concurrentSubmitsSettleExactlyOnce();
@@ -142,8 +143,33 @@ public final class RoomChecks {
         Map<String,Object> viewA = room.call(a, "state", -1, -1);
         Map<String,Object> viewB = room.call(b, "state", -1, -1);
         check(diary(viewA).size() == 1 && diary(viewB).size() == 1, "每人当天应只有一条日记");
-        check(diary(viewB).get(0).contains("含超时代选"), "乙被代选，日记应标注含超时代选");
-        check(!diary(viewA).get(0).contains("含超时代选"), "甲主动提交，不应被标成代选");
+        // A 把日记文案拆成了两处标记：PLAN 被代选写「（地点超时代选）」，EVENT 被代选写「超时代选」。
+        check(diary(viewB).get(0).contains("（地点超时代选）"), "乙在 PLAN 被代选，日记应标注地点超时代选");
+        check(!diary(viewA).get(0).contains("超时代选"), "甲主动提交，不应被标成代选");
+    }
+
+    // 3b. A timeout at EVENT falls back to option 0, but must not count as active cooperation.
+    static void eventTimeoutDoesNotCountAsCooperation() {
+        FakeClock c = new FakeClock(TimeUnit.SECONDS.toNanos(700));
+        Room room = new Room("100015", false, 60, c);
+        List<String> t = join(room, "甲", "乙");
+        room.call(t.get(0), "start", -1, -1);
+        room.call(t.get(0), "choose", 1, 1); // 甲选河西食堂
+        Map<String,Object> event = room.call(t.get(1), "choose", 1, 1); // 乙也选食堂，进入 EVENT
+        check("EVENT".equals(stage(event)) && turn(event) == 2, "两人同去食堂应进入 EVENT");
+
+        room.call(t.get(0), "choose", 2, 0); // 甲主动选拼桌
+        c.plus(TimeUnit.SECONDS.toNanos(61));
+        Map<String,Object> after = room.call(t.get(1), "state", -1, -1); // 乙超时，代选 0
+        check("REPORT".equals(stage(after)), "乙超时后应结算并进入 REPORT");
+
+        // 食堂地点 [0,12,4,0] + 选择 [2,0,2,0] = [32,77,66,60]；代选不算合作，不加 [0,8,6,0]
+        for (String token : t) {
+            Map<String,Object> v = room.call(token, "state", -1, -1);
+            check(stats(v).equals(List.of(32, 77, 66, 60)), "超时代选不应计入合作，实际 " + stats(v));
+            check(diary(v).get(0).indexOf("合作加成") < 0, "日记不应出现合作加成");
+        }
+        check(diary(room.call(t.get(1), "state", -1, -1)).get(0).contains("超时代选"), "乙的 EVENT 代选应写进日记");
     }
 
     // 4. After timeout advances the turn, a request carrying the old turn is rejected.
