@@ -140,8 +140,12 @@ public final class RoomChecks {
         int tEvent = turn(afterTimeout);
         Map<String,Object> partial = room.call(a, "choose", tEvent, 0); // 甲先交
         check("EVENT".equals(stage(partial)), "只交一人不应结算");
-        Map<String,Object> settled = room.call(b, "choose", tEvent, 0); // 乙交，触发结算
-        check("REPORT".equals(stage(settled)), "全员交齐应进入 REPORT");
+        Map<String,Object> q2 = room.call(b, "choose", tEvent, 0); // 乙交第一题，进入第二题
+        check("EVENT".equals(stage(q2)) && turn(q2) == 3, "第一题交齐应进入同一场景的第二题");
+        int tSecond = turn(q2);
+        room.call(a, "choose", tSecond, 0);
+        Map<String,Object> settled = room.call(b, "choose", tSecond, 0); // 两题交齐才结算
+        check("REPORT".equals(stage(settled)), "两题交齐应进入 REPORT");
 
         Map<String,Object> viewA = room.call(a, "state", -1, -1);
         Map<String,Object> viewB = room.call(b, "state", -1, -1);
@@ -163,13 +167,18 @@ public final class RoomChecks {
 
         room.call(t.get(0), "choose", 2, 0); // 甲主动选拼桌
         c.plus(TimeUnit.SECONDS.toNanos(61));
-        Map<String,Object> after = room.call(t.get(1), "state", -1, -1); // 乙超时，代选 0
-        check("REPORT".equals(stage(after)), "乙超时后应结算并进入 REPORT");
+        Map<String,Object> q2 = room.call(t.get(1), "state", -1, -1); // 乙第一题超时，代选 0，进入第二题
+        check("EVENT".equals(stage(q2)) && turn(q2) == 3, "第一题超时后应进入第二题");
+        room.call(t.get(0), "choose", 3, 0); // 甲第二题主动选 0
+        c.plus(TimeUnit.SECONDS.toNanos(61));
+        Map<String,Object> after = room.call(t.get(1), "state", -1, -1); // 乙第二题超时，代选 0，结算
+        check("REPORT".equals(stage(after)), "第二题超时后应结算并进入 REPORT");
 
-        // 食堂地点 [0,12,4,0] + 选择 [2,0,2,0] = [32,77,66,60]；代选不算合作，不加 [0,8,6,0]
+        // 食堂 [0,12,4,0] + 第一题 [2,0,2,0] + 第二题 [0,3,4,0] 与承接 [0,0,2,0] = [32,80,72,60]；
+        // 第一题代选不算合作，不加 [0,8,6,0]
         for (String token : t) {
             Map<String,Object> v = room.call(token, "state", -1, -1);
-            check(stats(v).equals(List.of(32, 77, 66, 60)), "超时代选不应计入合作，实际 " + stats(v));
+            check(stats(v).equals(List.of(32, 80, 72, 60)), "超时代选不应计入合作，实际 " + stats(v));
             check(diary(v).get(0).indexOf("合作加成") < 0, "日记不应出现合作加成");
         }
         check(diary(room.call(t.get(1), "state", -1, -1)).get(0).contains("超时代选"), "乙的 EVENT 代选应写进日记");
@@ -217,14 +226,19 @@ public final class RoomChecks {
         Map<String,Object> event = room.call(t.get(0), "state", -1, -1);
         check("EVENT".equals(stage(event)) && turn(event) == 2, "三人 PLAN 齐后应只推进一次到 EVENT");
 
-        int eventAccepted = race(room, t, 2, new int[]{0, 0, 0});
-        check(eventAccepted == 3, "三人 EVENT 同时提交都应成功");
+        int firstAccepted = race(room, t, 2, new int[]{0, 0, 0});
+        check(firstAccepted == 3, "三人 EVENT 第一题同时提交都应成功");
+        Map<String,Object> second = room.call(t.get(0), "state", -1, -1);
+        check("EVENT".equals(stage(second)) && turn(second) == 3, "第一题齐后应只推进一次到第二题");
+        int secondAccepted = race(room, t, 3, new int[]{0, 0, 0});
+        check(secondAccepted == 3, "三人 EVENT 第二题同时提交都应成功");
         for (String token : t) {
             Map<String,Object> v = room.call(token, "state", -1, -1);
-            check("REPORT".equals(stage(v)) && turn(v) == 3, "EVENT 应只结算一次进入 REPORT");
+            check("REPORT".equals(stage(v)) && turn(v) == 4, "第二题齐后应只结算一次进入 REPORT");
             check(diary(v).size() == 1, "每人当天只能有一条日记，防止重复结算");
-            // 三人同去食堂都选拼桌：初始 [30,65,60,60] + 地点 [0,12,4,0] + 选择 [2,0,2,0] + 合作 [0,8,6,0]
-            check(stats(v).equals(List.of(32, 85, 72, 60)), "三人合作结算应为 [32,85,72,60]，实际 " + stats(v));
+            // 三人同去食堂都选拼桌：初始 [30,65,60,60] + 地点 [0,12,4,0] + 第一题 [2,0,2,0]
+            // + 第二题 [0,3,4,0] 与承接 [0,0,2,0] + 合作 [0,8,6,0]
+            check(stats(v).equals(List.of(32, 88, 78, 60)), "三人合作结算应为 [32,88,78,60]，实际 " + stats(v));
         }
     }
 
@@ -253,14 +267,18 @@ public final class RoomChecks {
         for (String token : t1) agree.call(token, "choose", 1, 1); // 都去河西食堂 -> EVENT turn 2
         agree.call(t1.get(0), "choose", 2, 0);
         agree.call(t1.get(1), "choose", 2, 0);
-        Map<String,Object> r1 = agree.call(t1.get(2), "choose", 2, 0);
-        check("REPORT".equals(stage(r1)) && turn(r1) == 3, "三人合作应结算到 REPORT");
+        Map<String,Object> q2 = agree.call(t1.get(2), "choose", 2, 0);
+        check("EVENT".equals(stage(q2)) && turn(q2) == 3, "第一题全员选 0 后进入第二题");
+        agree.call(t1.get(0), "choose", 3, 0);
+        agree.call(t1.get(1), "choose", 3, 0);
+        Map<String,Object> r1 = agree.call(t1.get(2), "choose", 3, 0);
+        check("REPORT".equals(stage(r1)) && turn(r1) == 4, "三人合作应结算到 REPORT");
         for (String token : t1) {
             Map<String,Object> v = agree.call(token, "state", -1, -1);
-            check(stats(v).equals(List.of(32, 85, 72, 60)), "合作奖励只应加一次，实际 " + stats(v));
+            check(stats(v).equals(List.of(32, 88, 78, 60)), "合作奖励只应加一次，实际 " + stats(v));
         }
 
-        // 一人拒绝：三人同去食堂，丙选打包
+        // 一人拒绝：三人同去食堂，丙第一题选打包，第二题也按自己的路线
         FakeClock c2 = new FakeClock(TimeUnit.SECONDS.toNanos(100));
         Room refuse = new Room("100010", false, 60, c2);
         List<String> t2 = join(refuse, "甲", "乙", "丙");
@@ -268,14 +286,18 @@ public final class RoomChecks {
         for (String token : t2) refuse.call(token, "choose", 1, 1);
         refuse.call(t2.get(0), "choose", 2, 0);
         refuse.call(t2.get(1), "choose", 2, 0);
-        Map<String,Object> r2 = refuse.call(t2.get(2), "choose", 2, 1);
-        check("REPORT".equals(stage(r2)) && turn(r2) == 3, "拒绝后仍应正常结算");
+        Map<String,Object> refusedQ2 = refuse.call(t2.get(2), "choose", 2, 1);
+        check("EVENT".equals(stage(refusedQ2)) && turn(refusedQ2) == 3, "拒绝后仍进入第二题");
+        refuse.call(t2.get(0), "choose", 3, 0);
+        refuse.call(t2.get(1), "choose", 3, 0);
+        Map<String,Object> r2 = refuse.call(t2.get(2), "choose", 3, 1);
+        check("REPORT".equals(stage(r2)) && turn(r2) == 4, "拒绝后仍应正常结算");
         Map<String,Object> v0 = refuse.call(t2.get(0), "state", -1, -1);
         Map<String,Object> v1 = refuse.call(t2.get(1), "state", -1, -1);
         Map<String,Object> v2 = refuse.call(t2.get(2), "state", -1, -1);
-        check(stats(v0).equals(List.of(32, 77, 66, 60)), "拒绝者存在时甲无合作奖励，实际 " + stats(v0));
-        check(stats(v1).equals(List.of(32, 77, 66, 60)), "拒绝者存在时乙无合作奖励，实际 " + stats(v1));
-        check(stats(v2).equals(List.of(30, 87, 67, 48)), "丙按个人选择打包结算，实际 " + stats(v2));
+        check(stats(v0).equals(List.of(32, 80, 72, 60)), "拒绝者存在时甲无合作奖励，实际 " + stats(v0));
+        check(stats(v1).equals(List.of(32, 80, 72, 60)), "拒绝者存在时乙无合作奖励，实际 " + stats(v1));
+        check(stats(v2).equals(List.of(32, 94, 67, 48)), "丙按个人选择打包结算，实际 " + stats(v2));
     }
 
     // 9. Same nickname in two rooms is fine; bad joins/starts/options rejected without corrupting state.
@@ -367,7 +389,11 @@ public final class RoomChecks {
             room.call(b, "choose", planTurn, 1);
             int eventTurn = turn(room.call(a, "state", -1, -1));
             room.call(a, "choose", eventTurn, 0);
-            Map<String,Object> settled = room.call(b, "choose", eventTurn, 0);
+            Map<String,Object> q2 = room.call(b, "choose", eventTurn, 0);
+            check("EVENT".equals(stage(q2)), "第 " + day + " 天第一题后应进入第二题");
+            int secondTurn = turn(q2);
+            room.call(a, "choose", secondTurn, 0);
+            Map<String,Object> settled = room.call(b, "choose", secondTurn, 0);
             if (day < 5) {
                 check("REPORT".equals(stage(settled)), "第 " + day + " 天结算后应进入 REPORT");
                 int reportTurn = turn(room.call(a, "state", -1, -1));
@@ -439,10 +465,18 @@ public final class RoomChecks {
             "peerGenders 应与 peers 同序，实际 " + pg);
         int t2 = turn(ev);
         r.call(b,"choose",t2,0);
-        Map<String,Object> settled = r.call(a,"choose",t2,0);
-        int t3 = turn(refEv);
-        ref.call(y,"choose",t3,0);
-        Map<String,Object> refSettled = ref.call(x,"choose",t3,0);
+        Map<String,Object> rSecond = r.call(a,"choose",t2,0);
+        check("EVENT".equals(rSecond.get("stage")), "第一题后应进入第二题");
+        int t3 = turn(rSecond);
+        r.call(b,"choose",t3,0);
+        Map<String,Object> settled = r.call(a,"choose",t3,0);
+        int tr2 = turn(refEv);
+        ref.call(y,"choose",tr2,0);
+        Map<String,Object> refSecond = ref.call(x,"choose",tr2,0);
+        check("EVENT".equals(refSecond.get("stage")), "对照组第一题后应进入第二题");
+        int tr3 = turn(refSecond);
+        ref.call(y,"choose",tr3,0);
+        Map<String,Object> refSettled = ref.call(x,"choose",tr3,0);
         check(stats(settled).equals(stats(refSettled)), "性别不得影响属性结算");
         check(diary(settled).equals(diary(refSettled)), "性别不得影响日记文案");
     }
