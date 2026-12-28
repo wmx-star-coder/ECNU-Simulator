@@ -35,7 +35,8 @@ public final class Checks {
                         for (int j=0;j<n;j++) if (places[i]==places[j] && i!=j) same++;
                         check(((List<?>)g.view(i).get("peers")).size()==same);
                     }
-                    pick(g,new int[n]);
+                    pick(g,new int[n]); // EVENT 第一题
+                    pick(g,new int[n]); // EVENT 第二题（同一场景两道题）
                     if (d<5) pick(g,new int[n]);
                 }
                 check(g.stage()==Game.Stage.END);
@@ -50,12 +51,13 @@ public final class Checks {
         reject(()->g.choose(0,1,2));
         g.choose(1,1,1); g.choose(2,1,2);
         reject(()->g.choose(1,1,0));
-        pick(g,0,0,1);
-        check(g.view(0).get("stats").equals(List.of(32,85,72,60)));
-        check(g.view(2).get("stats").equals(List.of(32,57,64,78)));
-        pick(g,0,0,0); pick(g,2,2,2); pick(g,0,1,0);
-        check(g.view(0).get("stats").equals(List.of(35,75,78,68)));
-        g.timeout(); g.timeout(); g.timeout();
+        pick(g,0,0,1); // EVENT 第一题
+        pick(g,0,0,1); // EVENT 第二题
+        check(g.view(0).get("stats").equals(List.of(32,88,78,60)));
+        check(g.view(2).get("stats").equals(List.of(36,58,64,78)));
+        pick(g,0,0,0); pick(g,2,2,2); pick(g,0,1,0); pick(g,0,1,0);
+        check(g.view(0).get("stats").equals(List.of(35,82,88,68)));
+        g.timeout(); g.timeout(); g.timeout(); g.timeout();
         check(((List<?>)g.view(0).get("diary")).get(2).toString().contains("超时"));
         var room = new Room("123456",false,60);
         String a = (String)room.join("甲").get("token");

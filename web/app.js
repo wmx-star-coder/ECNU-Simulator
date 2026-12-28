@@ -89,7 +89,9 @@ function renderStory(s) {
   };
   $('phase').textContent = s.stage === 'LOBBY' ? '联机大厅' :
     `周${'一二三四五'[s.day-1]}　 /　 第 ${s.day} 天，共 ${s.days} 天`;
-  $('title').textContent = titles[s.stage];
+  // 每个事件场景两道题先后出现，标题上标出当前是第几题。
+  const ask = s.stage === 'EVENT' && s.questions ? ` · 第 ${s.question} / ${s.questions} 题` : '';
+  $('title').textContent = titles[s.stage] + ask;
   $('week').innerHTML = s.day ? Array.from({length:s.days},(_,i)=>
     `<i class="${i<s.day?'filled':''}"></i>`).join('') : '';
   const story = $('story');

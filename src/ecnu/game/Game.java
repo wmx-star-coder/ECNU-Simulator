@@ -8,11 +8,13 @@ import static java.util.Map.of;
 public final class Game {
     public enum Stage { LOBBY, PLAN, EVENT, REPORT, END }
     public static final int DAYS = 5;
+    /** 每个事件场景两道题，先后两轮提交。 */
+    public static final int QUESTIONS = 2;
     private final List<Student> players = new ArrayList<>();
     private Map<Integer, List<Student>> teams = Map.of();
     private final boolean solo;
     private Stage stage = Stage.LOBBY;
-    private int day, turn;
+    private int day, turn, question; // question: EVENT 内 0 = 第一题, 1 = 第二题
 
     public Game(boolean solo) { this.solo = solo; }
     public Stage stage() { return stage; }
@@ -24,8 +26,9 @@ public final class Game {
         final String gender;   // "M" / "F" / "" (older clients), appearance only
         final List<String> diary = new ArrayList<>();
         Stats stats = new Stats(30, 65, 60, 60);
-        int pick = -1, place;
+        int pick = -1, pick1 = -1, place; // pick 是当前题的提交，pick1 保留第一题的选择
         boolean reviewed;  // 昨晚选了「再过一遍笔记」，影响次日的开场提示
+        boolean autoFirst, autoSecond; // 第一题 / 第二题是否被超时代选（合作只看第一题）
         final EnumSet<Stage> auto = EnumSet.noneOf(Stage.class);
         Scene scene;  // 仅在 EVENT 使用。组内所有人引用同一张不可变事件卡。
         Student(String name, String gender) { this.name = name; this.gender = gender; }
@@ -50,6 +53,7 @@ public final class Game {
     private void enter(Stage next) {
         stage = next;
         turn++;
+        if (next != Stage.EVENT) question = 0;
         for (Student p : players) p.pick = -1;
     }
 
@@ -69,7 +73,11 @@ public final class Game {
         if (stage == Stage.LOBBY || stage == Stage.END || solo) return;
         for (Student p : players) if (p.pick < 0) {
             p.pick = 0;
-            if (stage != Stage.REPORT) p.auto.add(stage);
+            if (stage == Stage.PLAN) p.auto.add(Stage.PLAN);
+            else if (stage == Stage.EVENT) {
+                if (question == 0) p.autoFirst = true;
+                else p.autoSecond = true;
+            }
         }
         advance();
     }
@@ -80,7 +88,9 @@ public final class Game {
     private List<Map<String,String>> options(Student p) {
         return switch (stage) {
             case PLAN -> Scenes.plans(day);
-            case EVENT -> p.scene.choices(p.stats.cash());
+            case EVENT -> question == 0
+                ? p.scene.choices(p.stats.cash())
+                : p.scene.follow().choices(p.stats.cash(), p.pick1);
             // 日与日之间的联动：今晚的选择会带一点属性变化，并改写明天的开场白。
             case REPORT -> List.of(
                 of("name", "进入下一天", "hint", "确认已读"),
@@ -100,17 +110,30 @@ public final class Game {
                     Scene card = Scenes.at(place, day, team.size() > 1);
                     for (Student p : team) p.scene = card;
                 });
+                question = 0;
                 enter(Stage.EVENT);
             }
             case EVENT -> {
-                // pick 与代选记录都参与合作判定，必须在所有人结算后再统一清空。
-                for (Student p : players) settle(p);
-                for (Student p : players) {
-                    p.auto.clear();
-                    p.scene = null;
+                if (question == 0) {
+                    // 第一题答完，保留选择，接着出第二题（同一场景第二道题）。
+                    for (Student p : players) {
+                        p.pick1 = p.pick;
+                        p.pick = -1;
+                    }
+                    question = 1;
+                    turn++;
+                } else {
+                    // pick、pick1 与代选记录都参与结算，必须在所有人结算后再统一清空。
+                    for (Student p : players) settle(p);
+                    for (Student p : players) {
+                        p.auto.clear();
+                        p.autoFirst = p.autoSecond = false;
+                        p.pick1 = -1;
+                        p.scene = null;
+                    }
+                    teams = Map.of();
+                    enter(day == DAYS ? Stage.END : Stage.REPORT);
                 }
-                teams = Map.of();
-                enter(day == DAYS ? Stage.END : Stage.REPORT);
             }
             case REPORT -> {
                 for (Student p : players) {
@@ -127,19 +150,21 @@ public final class Game {
     private void settle(Student p) {
         List<Student> team = group(p);
         Scene s = p.scene;
+        Follow f = s.follow();
         boolean together = team.size() > 1;
+        // 合作只看第一题是否全员主动选 0；第二题是各自的延续选择。
         boolean mutual = together && team.stream()
-            .allMatch(x -> x.pick == 0 && !x.auto.contains(Stage.EVENT));
+            .allMatch(x -> x.pick1 == 0 && !x.autoFirst);
 
         Stats before = p.stats;
-        Stats delta = Scenes.BASE.get(p.place).plus(s.delta(p.pick));
+        Stats delta = Scenes.BASE.get(p.place).plus(s.delta(p.pick1)).plus(f.delta(p.pick, p.pick1));
         if (mutual) delta = delta.plus(Scenes.BONUS.get(p.place));
         p.stats = before.plus(delta).bounded();
 
         String outcome;
-        if (!together) outcome = s.story(p.pick);
-        else if (mutual) outcome = s.reward() + " 合作加成 " + Scenes.BONUS.get(p.place).signed() + "。";
-        else outcome = "未全员主动合作，各自结算。";
+        if (!together) outcome = s.story(p.pick1) + f.story(p.pick);
+        else if (mutual) outcome = s.reward() + f.story(p.pick) + " 合作加成 " + Scenes.BONUS.get(p.place).signed() + "。";
+        else outcome = "未全员主动合作，各自结算。" + f.story(p.pick);
 
         StringJoiner actions = new StringJoiner("、", "", "。");
         actions.add(action("我", p));
@@ -150,8 +175,9 @@ public final class Game {
     }
 
     private static String action(String name, Student p) {
-        String verb = p.auto.contains(Stage.EVENT) ? "超时代选" : "选了";
-        return name + verb + "「" + p.scene.label(p.pick) + "」";
+        String first = (p.autoFirst ? "超时代选" : "选了") + "「" + p.scene.label(p.pick1) + "」";
+        String second = (p.autoSecond ? "超时代选" : "") + "「" + p.scene.follow().label(p.pick) + "」";
+        return name + first + "→" + second;
     }
 
     /** Return only what this player may see. Pending choices and credentials stay private. */
@@ -173,7 +199,9 @@ public final class Game {
         if (stage == Stage.PLAN)
             out.put("prompt", (p.reviewed ? "昨晚又把笔记过了一遍。" : "") + Scenes.DAYS.get(day-1));
         if (stage == Stage.EVENT) {
-            out.put("prompt", p.scene.prompt());
+            out.put("prompt", question == 0 ? p.scene.prompt() : p.scene.follow().prompt(p.pick1));
+            out.put("question", question + 1);
+            out.put("questions", QUESTIONS);
             out.put("place", Scenes.PLACES.get(p.place));
             out.put("peers", group(p).stream().filter(x -> x != p).map(x -> x.name).toList());
             // Optional companion field: same order as peers, for avatar selection only.
