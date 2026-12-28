@@ -25,6 +25,7 @@ public final class Game {
         final List<String> diary = new ArrayList<>();
         Stats stats = new Stats(30, 65, 60, 60);
         int pick = -1, place;
+        boolean reviewed;  // 昨晚选了「再过一遍笔记」，影响次日的开场提示
         final EnumSet<Stage> auto = EnumSet.noneOf(Stage.class);
         Scene scene;  // 仅在 EVENT 使用。组内所有人引用同一张不可变事件卡。
         Student(String name, String gender) { this.name = name; this.gender = gender; }
@@ -57,6 +58,8 @@ public final class Game {
         Student p = players.get(who);
         if (p.pick != -1) throw new IllegalArgumentException("你已经提交过了");
         if (option < 0 || option >= options(p).size()) throw new IllegalArgumentException("选项无效");
+        if ("true".equals(options(p).get(option).get("locked")))
+            throw new IllegalArgumentException("零钱不足，无法选择此项");
         p.pick = option;
         if (players.stream().allMatch(x -> x.pick >= 0)) advance();
     }
@@ -78,7 +81,11 @@ public final class Game {
         return switch (stage) {
             case PLAN -> Scenes.plans(day);
             case EVENT -> p.scene.choices(p.stats.cash());
-            case REPORT -> List.of(of("name", "进入下一天", "hint", "确认已读"));
+            // 日与日之间的联动：今晚的选择会带一点属性变化，并改写明天的开场白。
+            case REPORT -> List.of(
+                of("name", "进入下一天", "hint", "确认已读"),
+                of("name", "睡前把今天的笔记再过一遍", "hint",
+                    new Stats(2,-2,0,0).signed() + " · 明天的开场会呼应"));
             default -> List.of();
         };
     }
@@ -105,7 +112,14 @@ public final class Game {
                 teams = Map.of();
                 enter(day == DAYS ? Stage.END : Stage.REPORT);
             }
-            case REPORT -> { day++; enter(Stage.PLAN); }
+            case REPORT -> {
+                for (Student p : players) {
+                    p.reviewed = p.pick == 1;
+                    if (p.reviewed) p.stats = p.stats.plus(new Stats(2,-2,0,0)).bounded();
+                }
+                day++;
+                enter(Stage.PLAN);
+            }
             default -> throw new IllegalStateException();
         }
     }
@@ -156,7 +170,8 @@ public final class Game {
         out.put("diary", List.copyOf(p.diary));
         out.put("players", players.stream().map(x -> of("name", x.name, "gender", x.gender,
             "ready", x.pick >= 0, "ending", stage == Stage.END ? WeekReport.ending(x.stats) : "")).toList());
-        if (stage == Stage.PLAN) out.put("prompt", Scenes.DAYS.get(day-1));
+        if (stage == Stage.PLAN)
+            out.put("prompt", (p.reviewed ? "昨晚又把笔记过了一遍。" : "") + Scenes.DAYS.get(day-1));
         if (stage == Stage.EVENT) {
             out.put("prompt", p.scene.prompt());
             out.put("place", Scenes.PLACES.get(p.place));

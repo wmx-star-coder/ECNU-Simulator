@@ -169,9 +169,11 @@ function renderActions(s) {
   if (s.submitted) return '';
   const plan = s.stage === 'PLAN';
   const event = s.stage === 'EVENT';
-  const availability = event && s.options.length === 1
-    ? `<p class="availability">当前可选 1 项，零钱 ${s.stats[3]} 元</p>` : '';
-  const buttons = s.options.map((x,i) => `<button class="light" data-place="${i}" data-op="choose" data-index="${i}">
+  // 事件恒为两项；钱不够时第二项置灰，不再从界面上消失。
+  const locked = s.options.some(x => x.locked === 'true');
+  const availability = event && locked
+    ? `<p class="availability">零钱 ${s.stats[3]} 元，第二项暂不可选</p>` : '';
+  const buttons = s.options.map((x,i) => `<button class="light" ${x.locked === 'true' ? 'disabled' : ''} data-place="${i}" data-op="choose" data-index="${i}">
     ${plan ? '<span class="photo"><span class="painting"></span></span>' : ''}
     <span class="caption">${esc(x.name)}<small>${hintText(x.hint)}</small></span></button>`).join('');
   const timeout = event && s.peers?.length
