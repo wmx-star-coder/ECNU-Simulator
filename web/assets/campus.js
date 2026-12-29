@@ -2,6 +2,16 @@
 (() => {
   const ink='#243954', cream='#fff3cd', shade='#b77961', tile='#a04140';
   const foliage=['#154958','#196058','#288160','#4aab61','#97c956','#d8dd67'];
+  // Both renderers use these colours. A new day never changes the drawing seed.
+  const days=[
+    {name:'晴空', sky:['#58b6de','#a5e1e8','#ffedbb'],cloud:['#dcf4e9','#fffee3'],wash:'transparent'},
+    {name:'春风', sky:['#80c9dc','#ffe0cc','#ffefbc'],cloud:['#ffcfb3','#fff3db'],wash:'#ff9b7312'},
+    {name:'雨后', sky:['#7092b2','#a5c8d1','#e5eee0'],cloud:['#a5bfce','#d9e8e7'],wash:'#415b902e'},
+    {name:'暖阳', sky:['#6cbfd7','#ffe59d','#ffbe70'],cloud:['#ffd497','#fff4c8'],wash:'#ffb33623'},
+    {name:'晚霞', sky:['#626fa9','#ff9064','#ffdf83'],cloud:['#e58168','#ffce85'],wash:'#99334435'}
+  ];
+  let light=days[0], sunset;
+  const portraits={}, icons=[];
   let ctx,seed;
   function random(n) {
     seed=seed*16807%2147483647;
@@ -19,18 +29,22 @@
   }
   function sky(width,height) {
     const gradient=ctx.createLinearGradient(0,0,0,height);
-    gradient.addColorStop(0,'#58b6de');
-    gradient.addColorStop(.65,'#a5e1e8');
-    gradient.addColorStop(1,'#ffedbb');
+    gradient.addColorStop(0,light.sky[0]);
+    gradient.addColorStop(.65,light.sky[1]);
+    gradient.addColorStop(1,light.sky[2]);
     rect(0,0,width,height,gradient);
     for(let i=0;i<18;i++) {
       const x=random(width),y=15+random(height-25);
       for(let j=0;j<10;j++) {
         const dx=random(70),size=3+random(11);
-        oval(x+dx,y-size/2,size+4,size,'#dcf4e9');
-        oval(x+dx,y-size/2-3,size+3,size-1,'#fffee3');
+        oval(x+dx,y-size/2,size+4,size,light.cloud[0]);
+        oval(x+dx,y-size/2-3,size+3,size-1,light.cloud[1]);
       }
-      rect(x-14,y+6,100,2,'#dcf4e9');
+      rect(x-14,y+6,100,2,light.cloud[0]);
+    }
+    if(light===days[4]) {
+      oval(194,94,18,18,'#fff6bc');
+      rect(170,101,53,2,'#ffb46c');
     }
     for(let x=0;x<width;x+=7) {
       const h=10+random(25);
@@ -76,7 +90,7 @@
         const left=x+i*10-3,top=y-15*j-13;
         rect(left-1,top-1,8,12,'#ffddac');
         rect(left,top,6,10,ink);
-        rect(left+1,top+2,4,5,'#56839a');
+        rect(left+1,top+2,4,5,light===days[4] && (i+j)%3?'#ffda62':'#56839a');
         rect(left+2,top,1,10,'#e0b58b');
         rect(left,top+4,6,1,cream);
       }
@@ -107,7 +121,7 @@
     roof(x-59,y-74,118,14);
     for(let i=-4;i<=4;i++) {
       rect(x+i*11-4,y-52,9,13,ink);
-      rect(x+i*11-3,y-50,7,9,'#729dab');
+      rect(x+i*11-3,y-50,7,9,light===days[4]?'#ffd474':'#729dab');
     }
     rect(x-50,y-33,100,33,ink);
     for(let i=0;i<16;i++) {
@@ -131,17 +145,101 @@
       }
     }
   }
-  function bridge(x,y,w) {
+  // The left approach projects from the far lawn. The right one runs
+  // into the foreground bank, leaving a continuous channel under the arch.
+  function bridge(x,y,w,small=false) {
+    const width=ctx.canvas.width, bottom=ctx.canvas.height;
+    const rise=small?17:24, lip=small?3:6, depth=small?5:10;
+    const left=x-w, right=x+w, inset=small?9:16;
+    const far=small?170:205, near=small?194:283;
+    const grass=small?'#8fc962':'#8ac159';
+    function bank(a,b,top) {
+      rect(a,top,b-a,depth+3,'#287e95');
+      rect(a,top,b-a,depth,shade);
+      for(let row=0;row<depth;row+=4) {
+        for(let j=a+(row%8?5:0);j<b;j+=10) {
+          rect(j,top+row,Math.min(9,b-j),Math.min(3,depth-row),row?'#e4ba88':'#ffdb9f');
+        }
+      }
+      rect(a,top,b-a,1,cream);
+    }
+    for(let j=far;j<y+lip;j++) {
+      const t=(y+lip-j)/(y+lip-far);
+      const a=left-inset*2-Math.round(t*t*inset*3);
+      const b=left+inset+Math.round(t*t*inset);
+      rect(a,j,b-a,1,grass);
+      rect(a-3,j,4,1,foliage[2]);
+      rect(b,j,3,1,shade);
+      rect(left-inset*1.7-t*inset,j,inset*.8,1,'#f0c58e');
+      if(j>=y-lip) rect(left-inset*1.7-t*inset,j,2*inset,1,'#f0c58e');
+    }
+    bank(left-2*inset-3,left+inset+3,y+lip);
+    for(let j=y-lip-3;j<bottom;j++) {
+      const a=right-inset+Math.round(Math.max(0,j-y-lip)*.4);
+      rect(a-4,j,4,1,shade);
+      rect(a-2,j,2,1,'#ffdb9f');
+      rect(a,j,width-a,1,grass);
+      if(j>=y-lip && j<y+lip) rect(right,j,width-right,1,'#f0c58e');
+    }
+    rect(right-inset-2,y-lip-4,width-right+inset+2,2,foliage[2]);
+    for(let j=0;j<width;j++) {
+      const edge=near-Math.round((small?2:7)*Math.cos(j/43));
+      rect(j,edge-2,1,bottom-edge+2,foliage[2]);
+      rect(j,edge,1,bottom-edge,grass);
+      if(random(5)===0) rect(j,edge+random(5),3,1,foliage[5]);
+    }
+    if(!small) {
+      for(let i=0;i<115;i++) {
+        const px=random(width), py=near+10+random(27);
+        rect(px,py,3+random(6),1,foliage[4]);
+        if(i%3) continue;
+        rect(px,py-2,1,3,foliage[2]);
+        rect(px-1,py-4,3,2,i%2?cream:'#ff9169');
+      }
+    }
+    const deck=i=>y-Math.round(rise*(1-(i/w)**2));
+    const opening=w-inset;
     for(let i=-w;i<=w;i++) {
-      const height=Math.round(24*(1-(i/w)**2));
-      const edge=y-height;
-      rect(x+i,edge,1,Math.min(height+5,6+Math.floor(11*(i/w)**6)),'#bb8061');
-      rect(x+i,edge,1,4,'#ffdb9f');
-      rect(x+i,edge-10,1,2,cream);
-      if(i%5===0) rect(x+i,edge-9,1,10,cream);
+      const edge=deck(i), u=Math.abs(i)/opening;
+      const soffit=y+lip+depth-Math.round((rise+depth-3)*Math.sqrt(Math.max(0,1-u*u)));
+      const h=soffit-edge;
+      rect(x+i,soffit,1,2,foliage[1]);
+      rect(x+i,edge,1,h,shade);
+      rect(x+i,edge,1,h-2,'#e4ba88');
+      if(u<1) {
+        const joint=Math.round(Math.asin(i/opening)*opening)%10===0;
+        rect(x+i,soffit-5,1,4,joint?shade:'#ffdb9f');
+      } else {
+        for(let k=4;k<h-2;k+=4) rect(x+i,edge+k,1,1,shade);
+      }
+      rect(x+i,edge-lip,1,lip+3,'#ffdb9f');
+      rect(x+i,edge,1,2,cream);
+    }
+    for(const side of [-1,1]) {
+      const end=x+side*(w-inset/2);
+      bank(end-inset/2,end+inset/2,y+2);
+      for(let k=0;k<(small?3:6);k++) {
+        const bx=x+side*(w+random(Math.round(inset*.72))), by=y-lip-5;
+        const r=(small?2:4)+random(4);
+        oval(bx,by,r+1,r,foliage[1]);
+        oval(bx-1,by-2,r,r-1,foliage[3+random(2)]);
+        rect(bx-2,by-r,2,2,cream);
+      }
+    }
+    if(small) person(x+5,deck(5)-1,'#f46239');
+    else {
+      person(x+6,deck(6)-2,'#e65237');
+      person(x+20,deck(20)-2,cream);
+    }
+    for(let i=-w;i<=w;i++) {
+      const edge=deck(i);
+      rect(x+i,edge-9,1,2,cream);
+      if(i%5===0) rect(x+i,edge-8,1,9,cream);
       if(i%15===0) {
-        rect(x+i-1,edge-14,3,15,cream);
-        rect(x+i-2,edge-15,5,2,'#ffd298');
+        rect(x+i-1,edge-12,3,13,cream);
+        rect(x+i+1,edge-12,1,12,'#ffdb9f');
+        rect(x+i-2,edge-14,5,2,'#ffd298');
+        rect(x+i-2,edge-14,5,1,cream);
       }
     }
   }
@@ -179,9 +277,7 @@
       rect(0,207,width,5,'#54834e');
       rect(0,212,width,3,'#e2bf87');
       water(width,215,105);
-      bridge(390,237,115);
-      person(390,212,'#f46239');
-      person(405,212,cream);
+      bridge(363,237,105);
       for (const [x,y] of [[304,55],[320,48],[314,64],[441,82]]) {
         for (let i=0;i<4;i++) {
           rect(x-i,y-i*.6,1,1,ink);
@@ -202,9 +298,11 @@
       rect(0,158,width,12,'#f0c58e');
       for(const x of [2,157,177,306,323,467,625,640]) tree(x,161,17+random(6),x%2===1);
       water(width,175,25);
-      bridge(552,178,75);
-      for(const x of [54,202,278,359,559]) person(x,x>500?153:166,x%3?cream:'#f46239');
+      bridge(555,180,60,true);
+      for(const x of [54,202,278,359]) person(x,166,x%3?cream:'#f46239');
     }
+    if(light!==days[0]) rect(0,0,width,height,light.wash);
+    if(cover && light===days[4]) sunset=surface;
     return 'url('+surface.toDataURL()+')';
   }
   const style=document.documentElement.style;
@@ -378,10 +476,96 @@
         });
       });
     }
+    if(shirt==='#e65237') portraits[rows===female?'F':'M']=sheet;
     return 'url('+sheet.toDataURL()+')';
   }
   for(const [name,shirt,hair] of [['red','#e65237','#452c36'],['blue','#407db3','#302a40'],['green','#259480','#773e36']]) {
     style.setProperty('--'+name+'-student',sprite(shirt,hair,student));
     style.setProperty('--'+name+'-student-f',sprite(shirt,hair,female));
   }
+  // A single set of 12-pixel icons for the HUD and the exported card.
+  const glyphs=[
+    ['  ########  ',' #wwwwwwww# ','#bbbbbbbb# #','#bbwwwwbb# #','#bbbbbbbb# #','#bbwwwbbb# #','#bbbbbbbb# #','#bbbbbbbb# #','########## #','#wwwwwwww## ',' #########  '],
+    ['      ###   ','     #yy#   ','    #yy#    ','   #yyy#    ','  #yyy##### ',' #yyyyyyy#  ',' #####yy#   ','    #yy#    ','   #yy#     ','   #y#      ','   ##       '],
+    ['  ##    ##  ',' #rr#  #rr# ','#rwrr##rrrr#','#rwrrrrrrrr#','#rrrrrrrrrr#',' #rrrrrrrr# ','  #rrrrrr#  ','   #rrrr#   ','    #rr#    ','     ##     '],
+    ['    ####    ','  ##yyyy##  ',' #yywwwyyo# ',' #ywyoyyyo# ','#ywyoyoyyyo#','#yyyoyoyyyo#','#yyyoyoyyyo#',' #yyyoyyyo# ',' #yyyyyooo# ','  ##oooo##  ','    ####    ']
+  ];
+  const colors={'#':ink,w:cream,b:'#407db3',y:'#ffd354',o:'#ee8b30',r:'#e65237'};
+  glyphs.forEach((glyph,i)=>{
+    const icon=document.createElement('canvas');
+    icon.width=icon.height=12;
+    const pen=icon.getContext('2d');
+    glyph.forEach((row,y)=>[...row].forEach((c,x)=>{
+      if(c===' ') return;
+      pen.fillStyle=colors[c];
+      pen.fillRect(x,y,1,1);
+    }));
+    icons.push(icon);
+    style.setProperty('--icon'+i,'url('+icon.toDataURL()+')');
+  });
+
+  const maps=new Map([[1,[style.getPropertyValue('--cover'),style.getPropertyValue('--campus')]]]);
+  function setDay(game,day) {
+    if(game.dataset.day===String(day)) return;
+    game.dataset.day=day;
+    light=days[day-1] || days[0];
+    game.style.setProperty('--wash',light.wash);
+    if(!day) return;
+    if(!maps.has(day)) maps.set(day,[paint(512,320,true),paint(640,200,false)]);
+    const [cover,map]=maps.get(day);
+    if(game.id==='game') game.style.setProperty('--cover',cover);
+    game.style.setProperty('--campus',map);
+  }
+
+  // Draw the on-screen keepsake and export that same canvas, without a
+  // screenshot library or any data about other players.
+  function drawCard(canvas,me,stats,labels,visits) {
+    canvas.width=1024;
+    canvas.height=960;
+    const c=canvas.getContext('2d');
+    c.imageSmoothingEnabled=false;
+    function fill(x,y,w,h,color) {
+      c.fillStyle=color;
+      c.fillRect(x,y,w,h);
+    }
+    function text(str,x,y,size,color=ink,max=940,align='left') {
+      c.fillStyle=color;
+      c.font='bold '+size+'px "Microsoft YaHei",sans-serif';
+      c.textAlign=align;
+      c.fillText(str,x,y,max);
+    }
+    fill(0,0,1024,960,ink);
+    fill(10,10,1004,940,cream);
+    fill(22,22,980,84,ink);
+    text('华东师范大学  /  普陀校区',48,79,36,cream);
+    text('五日纪念卡',970,79,36,'#ffca76',300,'right');
+    c.drawImage(sunset,0,61,512,219,22,106,980,420);
+    fill(22,526,980,8,ink);
+    c.drawImage(portraits[me.gender] || portraits.M,16,0,16,20,38,548,112,140);
+    text(me.name+' 同学',166,592,36,tile,510);
+    text(me.ending,166,660,54,ink,790);
+    const counts=new Map();
+    for(const place of visits) if(place) counts.set(place,(counts.get(place)||0)+1);
+    const top=Math.max(...counts.values());
+    const most=[...counts.keys()].filter(place=>counts.get(place)===top);
+    if(most.length===1) text('常去 · '+most[0]+' × '+top,973,592,30,'#196058',306,'right');
+    for(let x=42;x<984;x+=22) fill(x,708,13,4,'#c69869');
+    stats.forEach((value,i)=>{
+      const x=50+i*240;
+      c.drawImage(icons[i],x,740,48,48);
+      text(labels[i],x+58,777,32);
+      text(String(value),x+210,778,43,ink,82,'right');
+      if(i<3) {
+        fill(x,801,210,12,'#d7bd93');
+        fill(x,801,Math.round(2.1*value),12,['#407db3','#288160','#d46549'][i]);
+      } else fill(x,801,210,12,'#eda541');
+    });
+    visits.forEach((place,i)=>{
+      const x=42+i*190;
+      fill(x,842,178,85,i===4?tile:'#196058');
+      text('周'+'一二三四五'[i],x+89,874,25,'#ffdb9f',165,'center');
+      text(place || '—',x+89,915,34,cream,165,'center');
+    });
+  }
+  window.campusArt={days,setDay,drawCard};
 })();

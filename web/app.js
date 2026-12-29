@@ -66,21 +66,41 @@ function renderStats(s) {
     $('stats').replaceChildren();
     return;
   }
-  // Use only observed snapshots. A reconnect may have skipped a whole day.
-  if (s.stage === 'PLAN' || s.stage === 'EVENT') {
-    sessionStorage.setItem(dayKey, JSON.stringify({room:s.room, day:s.day, stats:s.stats}));
-  }
+  // Compare adjacent turns only. Both answers settle together, and
+  // reviewing notes can also change the following morning's numbers.
   const before = JSON.parse(sessionStorage.getItem(dayKey) || 'null');
-  const known = before?.room === s.room && before.day === s.day;
+  const adjacent = before?.room===s.room && before.turn+1===s.turn;
+  sessionStorage.setItem(dayKey,JSON.stringify({room:s.room,turn:s.turn,stats:s.stats}));
   $('stats').innerHTML = s.stats.map((value,i) => {
-    const delta = known ? value - before.stats[i] : 0;
-    const change = delta ? `<em class="${delta<0?'loss':''}">${delta>0?'+':''}${delta}</em>` : '';
+    const delta = adjacent ? value-before.stats[i] : 0;
+    const amount = (delta>0?'+':'')+delta;
+    const change = delta ? `<em class="${delta<0?'loss':''}">${amount}</em>` : '';
     const meter = i < 3 ? `<span class="meter" aria-hidden="true"><i style="width:${value}%;--initial:${value-delta}%"></i></span>` : '';
-    return `<div><small>${labels[i]}</small><b>${value}${i===3?' 元':''}</b>${change}${meter}</div>`;
+    return `<div class="${i===1 && value<=15?'tired':''}"><small style="--pic:var(--icon${i})">${labels[i]}</small>
+      <b>${value}${i===3?' 元':''}</b>${change}${meter}</div>`;
   }).join('');
 }
 
+const places=['图书馆','河西食堂','快递站','丽娃河畔'];
+function visitsOf(s) {
+  const route=JSON.parse(sessionStorage.getItem(routeKey) || '{}');
+  // If a tab slept through an event, recover the location from its day heading.
+  return s.diary.map((entry,i)=>places[route[i+1]] ||
+    places.find(place=>entry.startsWith('周'+'一二三四五'[i]+' · '+place)));
+}
+
+function summary(s) {
+  const line=s.diary.at(-1);
+  const bonus=/ 合作加成 [^。]+。 今日合计 [^。]+$/.test(line);
+  return (bonus?'<strong class="bonus">★ 合作加成</strong>':'')+`<p class="note">${esc(line)}</p>`;
+}
+
 function renderStory(s) {
+  const game=$('game');
+  const sameDay=game.dataset.day===String(s.day) && game.dataset.stage==='EVENT';
+  campusArt.setDay(game,s.day);
+  game.dataset.stage=s.stage;
+  $('landscape').dataset.day=s.day;
   const peers = s.peers || [];
   const titles = {
     LOBBY:'等大家到齐', PLAN:'今天去哪儿？',
@@ -88,50 +108,74 @@ function renderStory(s) {
     REPORT:'今天的小结', END:'这一周的结局'
   };
   $('phase').textContent = s.stage === 'LOBBY' ? '联机大厅' :
-    `周${'一二三四五'[s.day-1]}　 /　 第 ${s.day} 天，共 ${s.days} 天`;
+    `周${'一二三四五'[s.day-1]} · ${campusArt.days[s.day-1].name}　 第 ${s.day} / ${s.days} 天`;
   // 每个事件场景两道题先后出现，标题上标出当前是第几题。
   const ask = s.stage === 'EVENT' && s.questions ? ` · 第 ${s.question} / ${s.questions} 题` : '';
   $('title').textContent = titles[s.stage] + ask;
   $('week').innerHTML = s.day ? Array.from({length:s.days},(_,i)=>
-    `<i class="${i<s.day?'filled':''}"></i>`).join('') : '';
+    `<i class="${i<s.day?'filled':''} ${i+1===s.day?'today':''}">${'一二三四五'[i]}</i>`).join('') : '';
   const story = $('story');
+  const card=$('postcard');
+  card.hidden=s.stage!=='END';
   switch (s.stage) {
     case 'LOBBY':
       story.innerHTML = `<p>请同学打开同一游戏网址，输入下方房间码。</p>
         <div class="code">${esc(s.room)}</div><p>开局后将锁定名单，最多 3 人。</p>`;
       break;
-    case 'END':
-      story.innerHTML = `<h3>${esc(s.players[s.me].ending)}</h3>
-        <p class="note">${esc(s.diary.at(-1))}</p>`;
+    case 'END': {
+      const me=s.players[s.me], visits=visitsOf(s);
+      campusArt.drawCard(card,me,s.stats,labels,visits);
+      card.setAttribute('aria-label',me.name+'的五日纪念卡，'+me.ending+'。'+visits.join('、'));
+      story.innerHTML = `<h3>${esc(me.ending)}</h3>`+summary(s);
       break;
+    }
     case 'REPORT':
-      story.innerHTML = `<p class="note">${esc(s.diary.at(-1))}</p>`;
+      story.innerHTML = summary(s);
       break;
     default:
-      story.innerHTML = (peers.length ? `<h3>遇见了 ${peers.map(esc).join('、')}</h3>` : '') +
+      story.innerHTML = (peers.length ? `<h3 class="meeting">在${esc(s.place)}遇见了 ${peers.map(esc).join('、')}</h3>` : '') +
         `<p>${esc(s.prompt)}</p>`;
       if (s.stage === 'PLAN' && !s.solo) {
         story.innerHTML += '<p class="tip">同一天选到同一个地点，就会遇见同学。</p>';
       }
   }
   $('journal').hidden = !s.diary.length;
-  const place = ['图书馆','河西食堂','快递站','丽娃河畔'].indexOf(s.place);
+  const place = places.indexOf(s.place);
   const route = JSON.parse(sessionStorage.getItem(routeKey) || '{}');
   if (s.stage === 'EVENT' && place >= 0) {
     route[s.day] = place;
     sessionStorage.setItem(routeKey,JSON.stringify(route));
   }
   if ($('entries').childElementCount !== s.diary.length) {
+    const visits=visitsOf(s);
     $('entries').innerHTML = s.diary.map((text,i) => {
-      const image = route[i+1] === undefined ? '' :
-        `<span class="photo" data-place="${route[i+1]}"><span class="painting"></span></span>`;
+      const image = !visits[i] ? '' :
+        `<span class="photo" data-place="${places.indexOf(visits[i])}"><span class="painting"></span></span>`;
       return `<p class="entry">${image}<span>${esc(text)}</span></p>`;
     }).reverse().join('');
+    $('entries').querySelectorAll('.entry').forEach((row,i)=>{
+      campusArt.setDay(row,s.diary.length-i);
+    });
   }
   if (s.stage === 'END') $('journal').open = true;
   $('keepsake').dataset.place = route[s.day] ?? 3;
   renderStats(s);
-  $('game').dataset.stage = s.stage;
+  // Keep the same scene (and the current camera) between the two questions.
+  const continuing=sameDay && s.stage==='EVENT' && s.question===2;
+  game.querySelector('.day-stamp')?.remove();
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const target=continuing ? story : game.querySelector('article');
+    target.animate([{opacity:.4,transform:'translateY(6px)'},{opacity:1,transform:'translateY(0)'}],{duration:280});
+    if(s.stage==='PLAN') {
+      const stamp=document.createElement('div');
+      stamp.className='day-stamp';
+      stamp.setAttribute('aria-hidden','true');
+      stamp.textContent='星期'+'一二三四五'[s.day-1]+'　·　'+campusArt.days[s.day-1].name;
+      game.querySelector('article').append(stamp);
+      stamp.onanimationend=()=>stamp.remove();
+    }
+  }
+  if(continuing) return;
   $('landscape').hidden = s.stage !== 'EVENT';
   $('landscape').dataset.place = place;
   $('actors').replaceChildren();
@@ -166,7 +210,7 @@ function renderActions(s) {
     return s.me === 0 ? `<button data-op="start" ${s.players.length<2?'disabled':''}>开始这一周 →</button>` : '';
   }
   if (s.stage === 'END') {
-    return '<button data-op="save">保存我的五日周记 ↓</button><button class="light" data-op="home">再玩一局 →</button>';
+    return '<button data-op="card">保存纪念卡 ↓</button><button class="light" data-op="save">下载周记 ↓</button><button class="light" data-op="home">再玩一局 →</button>';
   }
   if (s.submitted) return '';
   const plan = s.stage === 'PLAN';
@@ -185,6 +229,7 @@ function renderActions(s) {
     (s.solo ? '' : `<p class="tip">${timeout}</p>`);
 }
 
+let lastRoster='';
 function render(s) {
   $('home').hidden = true;
   $('game').hidden = false;
@@ -199,13 +244,30 @@ function render(s) {
     window.scrollTo(0,0);
   }
   $('room').textContent = s.solo ? '个人档案' : '房间　' + s.room;
-  $('team').innerHTML = s.players.map((p,i) => {
-    const status = end ? p.ending : s.solo ? '' : lobby ? (i===0?'房主':'已加入') : p.ready?'已提交':'思考中';
-    return `<li><strong>${esc(p.name)}${i===s.me?'（我）':''}</strong><span>${esc(status)}</span></li>`;
+  const team=$('team');
+  const peers=s.peers || [];
+  const ordered=[s.me,...s.players.map((_,i)=>i).filter(i=>i!==s.me)];
+  const roster=ordered.map((i,seat)=>{
+    const player=s.players[i], self=i===s.me;
+    const here=peers.includes(player.name);
+    const status=end ? player.ending : s.solo ? '' : lobby ? (i===0?'房主':'已加入') :
+      player.ready?'✓ 已提交':s.stage==='PLAN'?'选地点':s.stage==='REPORT'?'读小结':'答题中';
+    const index=here ? peers.indexOf(player.name)+1 : seat;
+    const color=['red','blue','green'][index];
+    const avatar='--'+color+'-student'+(player.gender==='F'?'-f':'');
+    const away=s.stage==='EVENT' && !self && !here;
+    return `<li class="${player.ready?'ready':''}${away?' away':''}">
+      <span class="avatar" style="--pic:var(${avatar})" aria-hidden="true"></span>
+      <strong>${esc(player.name)}${self?'（我）':''}</strong>${here?'<small>同行</small>':''}
+      <span class="status">${esc(status)}</span></li>`;
   }).join('');
+  if(lastRoster!==roster) {
+    team.innerHTML=roster;
+    lastRoster=roster;
+  }
   const pending = s.players.filter(p=>!p.ready).map(p=>p.name);
   $('waiting').textContent = lobby ? (s.me ? '等待房主开局…' : s.players.length<2?'还需一位同学加入':'') :
-    !end && s.submitted ? '已提交，正在等 ' + pending.join('、') : '';
+    !end && s.submitted ? `已提交 ${s.players.length-pending.length}/${s.players.length}，正在等 ${pending.join('、')}` : '';
   const actions = $('actions');
   const actionKey = [key,s.submitted,lobby && s.players.length].join('/');
   if (actions.dataset.key !== actionKey) {
@@ -255,6 +317,13 @@ document.addEventListener('click',e=>{
   if (!button || button.disabled) return;
   const op = button.dataset.op;
   if (op === 'save') return saveDiary();
+  if (op === 'card') {
+    const link=document.createElement('a');
+    link.href=$('postcard').toDataURL('image/png');
+    link.download='丽娃河畔的五天.png';
+    link.click();
+    return;
+  }
   if (op === 'home' || op === 'exit') {
     if (op==='home' || confirm('返回后本页将丢失身份，房间不释放座位。确定返回吗？')) home();
     return;
