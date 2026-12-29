@@ -39,6 +39,7 @@ toggle.onclick = () => {
 };
 
 window.campusStage = {
+  react(node) { scene?.react(node); },
   show(snapshot) {
     const river = snapshot.stage === 'EVENT' && snapshot.place === '丽娃河畔';
     genders = river ? [snapshot.players[snapshot.me].gender || 'M', ...(snapshot.peerGenders || [])]

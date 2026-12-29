@@ -10,8 +10,8 @@
     {name:'暖阳', sky:['#6cbfd7','#ffe59d','#ffbe70'],cloud:['#ffd497','#fff4c8'],wash:'#ffb33623'},
     {name:'晚霞', sky:['#626fa9','#ff9064','#ffdf83'],cloud:['#e58168','#ffce85'],wash:'#99334435'}
   ];
-  let light=days[0], sunset;
-  const portraits={}, icons=[];
+  let light=days[0], sunset, bridgeSunset;
+  const portraits=[{},{},{}], icons=[];
   let ctx,seed;
   function random(n) {
     seed=seed*16807%2147483647;
@@ -147,7 +147,7 @@
   }
   // The left approach projects from the far lawn. The right one runs
   // into the foreground bank, leaving a continuous channel under the arch.
-  function bridge(x,y,w,small=false) {
+  function bridge(x,y,w,small=false,empty=false) {
     const width=ctx.canvas.width, bottom=ctx.canvas.height;
     const rise=small?17:24, lip=small?3:6, depth=small?5:10;
     const left=x-w, right=x+w, inset=small?9:16;
@@ -227,7 +227,7 @@
       }
     }
     if(small) person(x+5,deck(5)-1,'#f46239');
-    else {
+    else if(!empty) {
       person(x+6,deck(6)-2,'#e65237');
       person(x+20,deck(20)-2,cream);
     }
@@ -262,7 +262,7 @@
     oval(x-1,y-20,5,4,'#352e42');
     rect(x-5,y-19,6,5,'#352e42');
   }
-  function paint(width,height,cover) {
+  function paint(width,height,cover,empty=false) {
     const surface=document.createElement('canvas');
     surface.width=width;
     surface.height=height;
@@ -277,7 +277,7 @@
       rect(0,207,width,5,'#54834e');
       rect(0,212,width,3,'#e2bf87');
       water(width,215,105);
-      bridge(363,237,105);
+      bridge(363,237,105,false,empty);
       for (const [x,y] of [[304,55],[320,48],[314,64],[441,82]]) {
         for (let i=0;i<4;i++) {
           rect(x-i,y-i*.6,1,1,ink);
@@ -302,7 +302,10 @@
       for(const x of [54,202,278,359]) person(x,166,x%3?cream:'#f46239');
     }
     if(light!==days[0]) rect(0,0,width,height,light.wash);
-    if(cover && light===days[4]) sunset=surface;
+    if(cover && light===days[4]) {
+      if(empty) bridgeSunset=surface;
+      else sunset=surface;
+    }
     return 'url('+surface.toDataURL()+')';
   }
   const style=document.documentElement.style;
@@ -458,7 +461,7 @@
     }
     return a.join('');
   });
-  function sprite(shirt,hair,rows) {
+  function sprite(shirt,hair,rows,seat) {
     const sheet=document.createElement('canvas');
     sheet.width=64;
     sheet.height=20;
@@ -476,12 +479,12 @@
         });
       });
     }
-    if(shirt==='#e65237') portraits[rows===female?'F':'M']=sheet;
+    portraits[seat][rows===female?'F':'M']=sheet;
     return 'url('+sheet.toDataURL()+')';
   }
-  for(const [name,shirt,hair] of [['red','#e65237','#452c36'],['blue','#407db3','#302a40'],['green','#259480','#773e36']]) {
-    style.setProperty('--'+name+'-student',sprite(shirt,hair,student));
-    style.setProperty('--'+name+'-student-f',sprite(shirt,hair,female));
+  for(const [seat,[name,shirt,hair]] of [['red','#e65237','#452c36'],['blue','#407db3','#302a40'],['green','#259480','#773e36']].entries()) {
+    style.setProperty('--'+name+'-student',sprite(shirt,hair,student,seat));
+    style.setProperty('--'+name+'-student-f',sprite(shirt,hair,female,seat));
   }
   // A single set of 12-pixel icons for the HUD and the exported card.
   const glyphs=[
@@ -519,9 +522,9 @@
 
   // Draw the on-screen keepsake and export that same canvas, without a
   // screenshot library or any data about other players.
-  function drawCard(canvas,me,stats,labels,visits) {
+  function drawCard(canvas,me,stats,labels,visits,earned=[]) {
     canvas.width=1024;
-    canvas.height=960;
+    canvas.height=960+Math.ceil(earned.length/2)*72;
     const c=canvas.getContext('2d');
     c.imageSmoothingEnabled=false;
     function fill(x,y,w,h,color) {
@@ -534,14 +537,14 @@
       c.textAlign=align;
       c.fillText(str,x,y,max);
     }
-    fill(0,0,1024,960,ink);
-    fill(10,10,1004,940,cream);
+    fill(0,0,1024,canvas.height,ink);
+    fill(10,10,1004,canvas.height-20,cream);
     fill(22,22,980,84,ink);
     text('华东师范大学  /  普陀校区',48,79,36,cream);
     text('五日纪念卡',970,79,36,'#ffca76',300,'right');
     c.drawImage(sunset,0,61,512,219,22,106,980,420);
     fill(22,526,980,8,ink);
-    c.drawImage(portraits[me.gender] || portraits.M,16,0,16,20,38,548,112,140);
+    c.drawImage(portraits[0][me.gender] || portraits[0].M,16,0,16,20,38,548,112,140);
     text(me.name+' 同学',166,592,36,tile,510);
     text(me.ending,166,660,54,ink,790);
     const counts=new Map();
@@ -560,6 +563,12 @@
         fill(x,801,Math.round(2.1*value),12,['#407db3','#288160','#d46549'][i]);
       } else fill(x,801,210,12,'#eda541');
     });
+    earned.forEach((title,i)=>{
+      const x=42+i%2*475, y=948+Math.floor(i/2)*72;
+      fill(x,y,463,57,'#f6d88c');
+      fill(x,y,8,57,tile);
+      text('★  '+title,x+28,y+41,33,ink,415);
+    });
     visits.forEach((place,i)=>{
       const x=42+i*190;
       fill(x,842,178,85,i===4?tile:'#196058');
@@ -567,5 +576,58 @@
       text(place || '—',x+89,915,34,cream,165,'center');
     });
   }
-  window.campusArt={days,setDay,drawCard};
+  // The event uses live student sprites instead of the cover's two bystanders.
+  const riverViews=new Map();
+  function riverView(day) {
+    if(!riverViews.has(day)) {
+      const previous=light;
+      light=days[day-1];
+      riverViews.set(day,paint(512,320,true,true));
+      light=previous;
+    }
+    return riverViews.get(day);
+  }
+  // Shared photo uses public seats, avatars and endings only. Seat order stays
+  // identical for every viewer, even when the group split up on the last day.
+  function drawPhoto(canvas,players) {
+    canvas.width=1392;
+    canvas.height=1112;
+    const c=canvas.getContext('2d');
+    c.imageSmoothingEnabled=false;
+    const fill=(x,y,w,h,color)=>{ c.fillStyle=color; c.fillRect(x,y,w,h); };
+    const label=(str,x,y,size,color,width)=>{
+      c.font='bold '+size+'px "Microsoft YaHei",sans-serif';
+      c.textAlign='center';
+      c.fillStyle=color;
+      c.fillText(str,x,y,width);
+    };
+    fill(0,0,1392,1112,ink);
+    fill(10,10,1372,1092,cream);
+    fill(24,24,1344,78,ink);
+    label('华东师范大学　/　普陀校区',290,77,36,cream,510);
+    label('丽娃河畔 · 毕业合影',1144,77,38,'#ffca76',405);
+    riverView(5);
+    c.drawImage(bridgeSunset,176,56,336,210,24,102,1344,840);
+    fill(24,942,1344,6,ink);
+    players.forEach((p,i)=>{
+      const offset=(i-(players.length-1)/2)*39;
+      const x=24+4*(363+offset-176);
+      const y=102+4*(237-Math.round(24*(1-(offset/105)**2))-56);
+      fill(x-54,y-5,108,9,'#55334488');
+      c.drawImage(portraits[i][p.gender] || portraits[i].M,16,0,16,20,x-68,y-180,144,180);
+      // Mortarboard and gold tassel, built on the same pixel grid as the sprite.
+      fill(x-47,y-187,94,25,'#202539');
+      for(let j=-4;j<=4;j++) {
+        const w=87-Math.abs(j)*18;
+        fill(x-w,y-192+j*5,w*2,5,j<3?ink:'#202539');
+      }
+      fill(x+3,y-194,64,5,'#ffca51'); fill(x+63,y-194,5,43,'#ffca51');
+      fill(x+59,y-156,13,20,'#ffca51');
+      const width=1344/players.length, mid=24+(i+.5)*width;
+      if(i) fill(23+i*width,973,3,102,'#ce995c');
+      label(p.name,mid,1008,40,[tile,'#35669a','#196058'][i],width-44);
+      label(p.ending,mid,1062,33,ink,width-36);
+    });
+  }
+  window.campusArt={days,setDay,drawCard,drawPhoto,riverView};
 })();

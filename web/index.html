@@ -10,6 +10,7 @@
 <body>
 <header><strong><b>华师</b> ECNU 生存模拟器</strong><span>普陀校区　/　五日篇</span></header>
 <main>
+<button id="sound" type="button" class="light" aria-pressed="true" aria-label="像素音效">音效 开</button>
 <section id="home">
   <div class="duck" aria-hidden="true"></div>
   <div class="menu">
@@ -50,17 +51,27 @@
     <div class="row"><small id="phase"></small><div id="week" aria-hidden="true"></div><strong id="clock" role="timer"></strong></div>
     <div id="landscape" hidden>
       <div class="painting"></div>
-      <div id="actors" aria-hidden="true"></div>
+      <div id="actors" class="students" aria-hidden="true"></div>
       <button id="toggle" hidden>查看 3D</button>
       <span id="drag" hidden>左右拖动旋转 · 滚轮缩放</span>
     </div>
     <h2 id="title" tabindex="-1"></h2>
     <div id="keepsake" data-place="3"><div class="painting"></div></div>
-    <canvas id="postcard" role="img" hidden></canvas>
+    <div id="card-frame" hidden><canvas id="postcard" role="img" hidden></canvas></div>
     <div id="story"></div>
     <div id="actions"></div>
     <p id="waiting" role="status"></p>
   </article>
+  <section id="graduation" hidden>
+    <canvas id="class-photo" role="img"></canvas>
+    <div>
+      <small>普陀校区　/　五日篇</small>
+      <h2>同行回忆</h2>
+      <p id="closest"></p>
+      <ul id="companions"></ul>
+      <button data-op="photo">保存毕业合影 ↓</button>
+    </div>
+  </section>
   <details id="journal" hidden>
     <summary>翻阅我的日记</summary>
     <div id="entries"></div>
@@ -71,6 +82,8 @@
 </main>
 <script defer src="assets/campus.js"></script>
 <script type="module" src="assets/stage3d.js"></script>
+<script defer src="assets/reactions.js"></script>
+<script defer src="assets/sounds.js"></script>
 <script defer src="app.js"></script>
 </body>
 </html>

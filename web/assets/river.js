@@ -526,28 +526,57 @@ export function buildRiver(host,onFailure) {
     return {body,head,eyes,longHair,skirt,arms,legs};
   }
   const students=[0xe65237,0x407db3,0x259480].map(student);
+  const fatigue=joint(students[0].body,[
+    [ink,0,0,0,.95,.48,.08],[ink,.53,0,0,.13,.22,.08],
+    [cream,0,0,.06,.79,.32,.06],[0xe65237,-.26,0,.12,.18,.24,.06]
+  ],0,2.67,0);
+  // Follow the local student's head through camera changes without moving the camera.
+  const anchor=new T.Vector3();
+  let reaction, responseAt;
+  function pinReaction() {
+    if(!reaction?.isConnected) return;
+    anchor.copy(students[0].body.position);
+    anchor.y+=fatigue.visible?3.02:2.32;
+    anchor.project(camera);
+    reaction.style.setProperty('--pin-x',Math.round((1+anchor.x)*viewWidth/2)+'px');
+    reaction.style.setProperty('--pin-y',Math.round((1-anchor.y)*viewHeight/2)+'px');
+  }
   let count=0;
   function pose(t,moving) {
     breeze(t);
+    fatigue.visible=host.dataset.tired==='true';
+    const waiting=moving && host.dataset.waiting==='true';
     for(let i=0;i<count;i++) {
       const {body,head,eyes,arms,legs}=students[i];
       eyes.scale.y=moving && (t+i*.8)%4.4>4.24 ? .2 : 1;
       const offset=i-(count-1)*.5;
       const phase=t*.38;
-      const u=offset*1.7+1.75*Math.sin(phase);
+      const arrivalGap=moving && count>1?Math.max(0,1-t/.85):0;
+      const u=offset*(1.7+arrivalGap)+1.75*Math.sin(phase);
       const stride=moving?Math.cos(phase)*Math.sin(t*5.2+i):0;
-      const greeting=moving && !i && t<1.5?Math.sin(Math.PI*t/1.5):0;
+      const hello=t-i*.26;
+      const greeting=moving && hello>0 && hello<1.5?Math.sin(Math.PI*hello/1.5):0;
       body.position.set(center+u,deck(u),.1);
       body.rotation.y=-offset*.31+.45*Math.sin(phase*2);
       head.rotation.y=.21*Math.sin(t*.87+i);
-      arms[1].rotation.z=greeting*(2.15+.19*Math.sin(t*12));
+      if(!i && waiting) head.rotation.y+=.58*Math.sin(t*2.3);
+      const progress=(t-responseAt-i*.18)/1.4;
+      const together=reaction?.dataset.group==='true';
+      const acting=(!i || together) && moving && reaction?.isConnected && progress>=0 && progress<1 ? Math.sin(progress*Math.PI) : 0;
+      const speaking=reaction?.dataset.kind==='mic';
+      head.rotation.x=acting*(speaking?-.12:.28);
+      if(together) {
+        head.rotation.y-=offset*.52*acting;
+        body.rotation.y-=offset*.28*acting;
+      }
+      arms[1].rotation.z=Math.max(greeting,together?acting:0)*(2.15+.19*Math.sin(t*12));
       legs.forEach((leg,j)=>{
         const step=(j?1:-1)*stride;
         leg.position.z=.126*step;
         const dx=leg.position.x*Math.cos(body.rotation.y)+leg.position.z*Math.sin(body.rotation.y);
         leg.position.y=deck(u+dx)-deck(u)+.075*Math.max(0,step);
         leg.rotation.z=Math.atan(-2*rise*(u+dx)/(half*half));
-        arms[j].rotation.x=-.29*step;
+        arms[j].rotation.x=-.29*step+acting*(speaking && j?1.65:.64);
       });
     }
   }
@@ -591,6 +620,7 @@ export function buildRiver(host,onFailure) {
       dirty=false;
     }
     renderer.render(dynamic,camera);
+    pinReaction();
   }
   function redraw() {
     dirty=true;
@@ -625,7 +655,15 @@ export function buildRiver(host,onFailure) {
     paint();
   }
   return {
+    react(node) {
+      if(!active) return;
+      reaction=node;
+      responseAt=uniforms.time.value;
+      pinReaction();
+    },
     start(genders,reduceMotion) {
+      reaction=host.querySelector('.reaction');
+      responseAt=-2;
       cancelAnimationFrame(frame);
       count=Math.min(students.length,genders.length);
       students.forEach(({body,skirt,longHair},i)=>{
@@ -644,6 +682,7 @@ export function buildRiver(host,onFailure) {
     },
     stop() {
       active=false;
+      reaction=null;
       cancelAnimationFrame(frame);
       observer.disconnect();
       drag=null;

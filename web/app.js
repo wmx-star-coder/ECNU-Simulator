@@ -45,7 +45,11 @@ async function call(op,extra={}) {
       delete data.token;
     }
     if (op !== 'state' || lastError.startsWith('连接') || model?.turn !== data.turn) error('');
+    const from=model;
     model = data; render(data);
+    if(op==='choose' || from?.turn!==data.turn || from?.room!==data.room) {
+      window.campusReaction?.(data,from,op==='choose'?extra.choice:undefined,places.indexOf(from?.place));
+    }
   } catch(e) {
     error('连接暂时中断，请检查主机。' + (session ? '正在自动重试…' : '请稍后重试。'));
     console.warn(e);
@@ -76,7 +80,7 @@ function renderStats(s) {
     const amount = (delta>0?'+':'')+delta;
     const change = delta ? `<em class="${delta<0?'loss':''}">${amount}</em>` : '';
     const meter = i < 3 ? `<span class="meter" aria-hidden="true"><i style="width:${value}%;--initial:${value-delta}%"></i></span>` : '';
-    return `<div class="${i===1 && value<=15?'tired':''}"><small style="--pic:var(--icon${i})">${labels[i]}</small>
+    return `<div class="${i===1 && value<=15?'tired':''}"><small style="--pic:var(--icon${i})">${i===1 && value<=15?'精力低':labels[i]}</small>
       <b>${value}${i===3?' 元':''}</b>${change}${meter}</div>`;
   }).join('');
 }
@@ -89,9 +93,57 @@ function visitsOf(s) {
     places.find(place=>entry.startsWith('周'+'一二三四五'[i]+' · '+place)));
 }
 
+function hasBonus(line) {
+  return / 合作加成 [^。]+。 今日合计 [^。]+$/.test(line);
+}
+
+// Rebuild from settled days so polling, reconnects and timeouts don't count twice.
+function memories(s,visits) {
+  const daysAt=place=>visits.filter(p=>p===place).length;
+  const count=s.diary.filter(hasBonus).length;
+  const [study,energy,,cash]=s.stats;
+  const badges=[
+    ['逸夫楼常驻居民','五天都去图书馆',daysAt('图书馆')===5],
+    ['河西美食家','去河西食堂至少三次',daysAt('河西食堂')>=3],
+    ['丽娃河摄影师','去丽娃河畔至少三次',daysAt('丽娃河畔')>=3],
+    ['最佳搭档','获得至少三次合作加成',count>=3],
+    ['校园理财大师','周五结算时零钱至少 90 元',cash>=90],
+    ['校园探索家','去过全部四个地点',places.every(p=>visits.includes(p))],
+    ['时间管理大师','周五结算时学业和精力都至少 80',study>=80 && energy>=80]
+  ];
+  // Each action after the player's own is introduced by the same delimiter.
+  // Match complete names, including prefixes shared by two different players.
+  const meetings=new Map(s.players.filter((_,i)=>i!==s.me).map(p=>[p.name,0]));
+  for(const line of s.diary) {
+    for(const [,name] of line.matchAll(/」、([\p{L}\p{N}_-]+?)(?:选了|超时代选)「/gu)) {
+      if(meetings.has(name)) meetings.set(name,meetings.get(name)+1);
+    }
+  }
+  const max=Math.max(0,...meetings.values());
+  const closest=[...meetings].filter(([,n])=>n===max).map(([name])=>name);
+  const memory=max?'和'+closest.join('、')+(closest.length>1?'各':'')+'偶遇了 '+max+' 天':'这周大家走了不同的路线';
+  return {badges,earned:badges.filter(b=>b[2]).map(b=>b[0]),meetings,count,memory};
+}
+
+function renderAwards(s,{badges,earned,meetings,count,memory}) {
+  $('graduation').hidden=s.solo;
+  if(!s.solo) {
+    $('closest').textContent=memory+'。共获得 '+count+' 次合作加成。';
+    $('companions').innerHTML=[...meetings].map(([name,n])=>
+      '<li><strong>'+esc(name)+'</strong><span>'+n+' 天</span></li>').join('');
+    campusArt.drawPhoto($('class-photo'),s.players);
+    $('class-photo').setAttribute('aria-label',s.players.map(p=>p.name).join('、')+'在丽娃河桥上的毕业合影');
+  }
+  const list=badges.map(([title,rule,won])=>'<li class="'+(won?'won':'')+'"><strong>'+
+    (won?'★ ':'☆ ')+title+'</strong><span>'+rule+'</span></li>').join('');
+  return '<div class="awards">'+earned.map(t=>'<strong>★ '+t+'</strong>').join('')+
+    '</div><details class="collection"><summary>本周称号　'+earned.length+' / '+badges.length+
+    '</summary><ul>'+list+'</ul></details>';
+}
+
 function summary(s) {
   const line=s.diary.at(-1);
-  const bonus=/ 合作加成 [^。]+。 今日合计 [^。]+$/.test(line);
+  const bonus=hasBonus(line);
   return (bonus?'<strong class="bonus">★ 合作加成</strong>':'')+`<p class="note">${esc(line)}</p>`;
 }
 
@@ -100,6 +152,9 @@ function renderStory(s) {
   const sameDay=game.dataset.day===String(s.day) && game.dataset.stage==='EVENT';
   campusArt.setDay(game,s.day);
   game.dataset.stage=s.stage;
+  game.classList.toggle('low-energy',s.stage!=='LOBBY' && s.stats[1]<=15);
+  $('landscape').dataset.tired=String(game.classList.contains('low-energy'));
+  $('graduation').hidden=true;
   $('landscape').dataset.day=s.day;
   const peers = s.peers || [];
   const titles = {
@@ -116,7 +171,7 @@ function renderStory(s) {
     `<i class="${i<s.day?'filled':''} ${i+1===s.day?'today':''}">${'一二三四五'[i]}</i>`).join('') : '';
   const story = $('story');
   const card=$('postcard');
-  card.hidden=s.stage!=='END';
+  $('card-frame').hidden=card.hidden=s.stage!=='END';
   switch (s.stage) {
     case 'LOBBY':
       story.innerHTML = `<p>请同学打开同一游戏网址，输入下方房间码。</p>
@@ -124,9 +179,11 @@ function renderStory(s) {
       break;
     case 'END': {
       const me=s.players[s.me], visits=visitsOf(s);
-      campusArt.drawCard(card,me,s.stats,labels,visits);
-      card.setAttribute('aria-label',me.name+'的五日纪念卡，'+me.ending+'。'+visits.join('、'));
-      story.innerHTML = `<h3>${esc(me.ending)}</h3>`+summary(s);
+      const recap=memories(s,visits), earned=recap.earned;
+      campusArt.drawCard(card,me,s.stats,labels,visits,earned);
+      $('card-frame').style.setProperty('--picture-bottom',(100-51600/card.height)+'%');
+      card.setAttribute('aria-label',me.name+'的五日纪念卡，'+me.ending+'。'+visits.join('、')+'。'+earned.join('、'));
+      story.innerHTML = `<h3>${esc(me.ending)}</h3>`+renderAwards(s,recap)+summary(s);
       break;
     }
     case 'REPORT':
@@ -175,17 +232,33 @@ function renderStory(s) {
       stamp.onanimationend=()=>stamp.remove();
     }
   }
-  if(continuing) return;
+  if(continuing) {
+    $('actors').querySelectorAll('.wave').forEach(el=>el.remove());
+    return;
+  }
   $('landscape').hidden = s.stage !== 'EVENT';
   $('landscape').dataset.place = place;
+  $('landscape').style.removeProperty('--scene');
   $('actors').replaceChildren();
-  if (place >= 0 && place < 3) {
+  $('actors').classList.remove('together');
+  if (s.stage==='EVENT' && place >= 0) {
+    if(place===3) $('landscape').style.setProperty('--scene',campusArt.riverView(s.day));
     const genders = [s.players[s.me].gender,...(s.peerGenders || [])];
     const names = [s.players[s.me].name,...peers];
     names.forEach((name,i) => {
       const actor = document.createElement('span');
       actor.title = name;
       actor.dataset.gender = genders[i] || 'M';
+      if(peers.length && s.question===1) {
+        const arm=document.createElement('i');
+        arm.className='wave';
+        actor.append(arm);
+      }
+      if(!i && s.stats[1]<=15) {
+        const battery=document.createElement('i');
+        battery.className='fatigue';
+        actor.append(battery);
+      }
       $('actors').append(actor);
     });
   }
@@ -240,6 +313,12 @@ function render(s) {
   const key = [s.room,s.turn,s.stage].join('/');
   if (previous !== key) {
     renderStory(s);
+    // Polling and reconnecting to an existing turn must not replay its sound.
+    if(previous) {
+      if(s.stage==='EVENT' && s.question===1 && s.peers?.length) window.campusSound?.('meet');
+      else if((end || s.stage==='REPORT') && hasBonus(s.diary.at(-1))) window.campusSound?.('bonus');
+      else if(!lobby) window.campusSound?.('paper');
+    }
     previous = key;
     window.scrollTo(0,0);
   }
@@ -268,6 +347,10 @@ function render(s) {
   const pending = s.players.filter(p=>!p.ready).map(p=>p.name);
   $('waiting').textContent = lobby ? (s.me ? '等待房主开局…' : s.players.length<2?'还需一位同学加入':'') :
     !end && s.submitted ? `已提交 ${s.players.length-pending.length}/${s.players.length}，正在等 ${pending.join('、')}` : '';
+  const waiting=!s.solo && !end && s.submitted;
+  $('landscape').dataset.waiting=String(waiting);
+  $('waiting').classList.toggle('reading',waiting);
+  $('waiting').classList.toggle('female',s.players[s.me].gender==='F');
   const actions = $('actions');
   const actionKey = [key,s.submitted,lobby && s.players.length].join('/');
   if (actions.dataset.key !== actionKey) {
@@ -278,8 +361,11 @@ function render(s) {
 
 function saveDiary() {
   const me = model.players[model.me];
+  const {earned,memory,count}=memories(model,visitsOf(model));
   const lines = ['丽娃河畔的五天',me.name + ' · ' + me.ending,...model.diary,
     labels.map((label,i)=>label + ' ' + model.stats[i]).join('　')];
+  if(earned.length) lines.push('本周称号 · '+earned.join('、'));
+  if(!model.solo) lines.push(memory+'。共获得 '+count+' 次合作加成。');
   const link = document.createElement('a');
   link.href = URL.createObjectURL(new Blob([lines.join('\n\n')],{type:'text/plain;charset=utf-8'}));
   link.download = '我的校园周记.txt';
@@ -317,10 +403,10 @@ document.addEventListener('click',e=>{
   if (!button || button.disabled) return;
   const op = button.dataset.op;
   if (op === 'save') return saveDiary();
-  if (op === 'card') {
+  if (op === 'card' || op === 'photo') {
     const link=document.createElement('a');
-    link.href=$('postcard').toDataURL('image/png');
-    link.download='丽娃河畔的五天.png';
+    link.href=$(op==='photo'?'class-photo':'postcard').toDataURL('image/png');
+    link.download=op==='photo'?'丽娃河畔毕业合影.png':'丽娃河畔的五天.png';
     link.click();
     return;
   }
